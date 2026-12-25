@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v44 loud</div>
+<div id="ver">v45 ru ka</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -736,6 +736,62 @@ function findSong(text){
 }
 let sungToday = [];
 
+/* ---------- Russian and Georgian ----------
+   he answers in the language he is spoken to. Cyrillic means Russian, the Georgian
+   alphabet means Georgian, and asking him to speak either one switches him over. */
+const LANGS = {
+  ru: { dir: 'audio/ru/', def: 'ru-hello', lines: [
+    { id:'ru-hello',     keys:['привет','здравствуй','алло','приветик'] },
+    { id:'ru-boys',      keys:['никки','лео','николас'] },
+    { id:'ru-good',      keys:['хорош','послушн','молодец'] },
+    { id:'ru-gift',      keys:['подар','хочу','принес'] },
+    { id:'ru-eyes',      keys:['глаз','красив'] },
+    { id:'ru-song',      keys:['песн','спой','песенку'] },
+    { id:'ru-christmas', keys:['рождеств'] },
+    { id:'ru-hug',       keys:['обним','обнять'] },
+    { id:'ru-love',      keys:['любл','люб','нравишься'] },
+    { id:'ru-mama',      keys:['мама','маму','мам'] },
+    { id:'ru-bye',       keys:['пока','до свидания','прощай'] },
+    { id:'ru-ho',        keys:['хо хо','ха ха'] }
+  ]},
+  ka: { dir: 'audio/ka/', def: 'ka-hello', lines: [
+    { id:'ka-hello',     keys:['გამარჯობა','სალამი','მოგესალმები'] },
+    { id:'ka-boys',      keys:['ნიკი','ლეო'] },
+    { id:'ka-good',      keys:['კარგი','კარგად'] },
+    { id:'ka-gift',      keys:['საჩუქარ','მინდა'] },
+    { id:'ka-eyes',      keys:['თვალ','ლამაზი'] },
+    { id:'ka-song',      keys:['სიმღერ','იმღერე'] },
+    { id:'ka-christmas', keys:['შობა','შობას'] },
+    { id:'ka-hug',       keys:['მომეხვიე','ეხვი'] },
+    { id:'ka-love',      keys:['მიყვარხარ','საყვარ'] },
+    { id:'ka-mama',      keys:['დედა','დედაშენ'] },
+    { id:'ka-bye',       keys:['ნახვამდის','კარგად'] },
+    { id:'ka-ho',        keys:['ჰო ჰო'] }
+  ]}
+};
+let curLang = 'en';
+function detectLang(t){
+  const s = (t || '').toLowerCase();
+  if (/[\u10a0-\u10ff]/.test(s)) return 'ka';
+  if (/[\u0400-\u04ff]/.test(s)) return 'ru';
+  if (/speak (russian|in russian)|in russian|по русски|по-русски/.test(s)) return 'ru';
+  if (/speak georgian|in georgian|ქართულად/.test(s)) return 'ka';
+  return null;
+}
+function langLine(lang, t){
+  const pack = LANGS[lang]; if (!pack) return null;
+  const s = (t || '').toLowerCase();
+  let best = null, bestLen = 0;
+  for (let i = 0; i < pack.lines.length; i++) {
+    const e = pack.lines[i];
+    for (let k = 0; k < e.keys.length; k++) {
+      const key = e.keys[k];
+      if (key.length > bestLen && s.indexOf(key) >= 0) { best = e; bestLen = key.length; }
+    }
+  }
+  return best ? best.id : pack.def;
+}
+
 async function ask(text, withPhoto){
   if (busy) return;
   if (!askBudget()) return;
@@ -755,6 +811,23 @@ async function ask(text, withPhoto){
     paint(); earsOn(300);
   }, 45000);
   statusEl.textContent = 'Santa is listening...';
+  /* Russian or Georgian: answer in that language, right now, no round trip */
+  const speakNow = detectLang(text);
+  if (speakNow) curLang = speakNow;
+  if (curLang !== 'en' && LANGS[curLang]) {
+    const pack = LANGS[curLang];
+    const lid = langLine(curLang, text);
+    if (lid) {
+      awaitingAnswer = false;
+      try { if (beatEl && !beatEl.paused) beatEl.pause(); } catch(e) {}
+      history.push({ role: "user", content: text || "" });
+      statusEl.textContent = curLang === 'ru' ? 'Санта слушает' : 'სანტა გისმენს';
+      startTalking();
+      await play(AV(pack.dir + lid + '.mp3'));
+      stopTalking();
+      return;
+    }
+  }
   if (text) heard.textContent = '“' + text + '”';
   /* the beat stays quiet on purpose. a laugh here fired on every single answer. */
   let chuckle = null;
@@ -1031,7 +1104,10 @@ function hush(keep){
   try { for (const k in bankAudio) { const e = bankAudio[k]; if (e && e !== keep) e.pause(); } } catch(e) {}
 }
 const AUDIO_V = 'a44';
-function AV(src){ return src + (src.indexOf('?') >= 0 ? '&' : '?') + AUDIO_V; }
+function AV(src){
+  if (src.indexOf(AUDIO_V) >= 0) return src;
+  return src + (src.indexOf('?') >= 0 ? '&' : '?') + AUDIO_V;
+}
 
 async function play(src){
   hush(voice);
@@ -1284,7 +1360,7 @@ if (SR) {
   /* Chrome shuts the mic after a pause or a network blip. reopen it by itself. */
   rec.onend = function(){
     listening = false; paint();
-    if (earsWanted && !busy) earsOn(2200);
+    if (earsWanted && !busy) { statusEl.textContent = 'Santa is getting his ears ready...'; earsOn(2200); }
   };
   rec.onerror = function(e){
     listening = false; paint();
