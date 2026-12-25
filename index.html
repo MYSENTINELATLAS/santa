@@ -75,6 +75,9 @@
         color:#8a7a58;font-size:11px;letter-spacing:.2px}
   #status{font-size:13px;color:#8a7a58;min-height:18px;text-align:center;letter-spacing:.3px}
   #heard{position:fixed;left:0;right:0;bottom:190px;text-align:center;font-size:13px;color:#5f4f33;padding:0 20px;z-index:5}
+  /* cast mode: the clips are painted onto a canvas so casting and mirroring show motion,
+     because a cast can freeze a hardware accelerated video layer but never a canvas */
+  #castcanvas{position:absolute;inset:0;width:100%;height:100%;display:block;background:#000;z-index:3}
 </style>
 </head>
 <body>
@@ -88,7 +91,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v7 leap</div>
+<div id="ver">v8 cast</div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -846,6 +849,71 @@ function wake(){
 document.addEventListener('pointerdown', wake);
 document.addEventListener('keydown', wake);
 wake();
+</script>
+
+<script>
+/* ---------- paint Santa onto a canvas ----------
+   A Chromecast or a mirrored display can send one frozen frame of an accelerated
+   <video> layer. A canvas is ordinary composited content, so it always moves.
+   The canvas sits on top of the three clips and is fully opaque black, so the
+   clips underneath still do the playing and this only changes how they are shown. */
+(function(){
+  var stage=document.getElementById('stage');
+  var drift=document.getElementById('drift');
+  if(!stage||!drift) return;
+  var cv=document.createElement('canvas');
+  cv.id='castcanvas';
+  drift.appendChild(cv);
+  var ctx=cv.getContext('2d',{alpha:false});
+  var clips=[];
+  ['entrance','loop','talkclip'].forEach(function(id){
+    var v=document.getElementById(id); if(v) clips.push(v);
+  });
+  var alpha=new Map();
+  clips.forEach(function(v){ alpha.set(v,0); });
+  function target(v){
+    if(v.id==='entrance') return (v.style.display==='none')?0:1;
+    return v.classList.contains('on')?1:0;
+  }
+  function resize(){
+    var r=stage.getBoundingClientRect();
+    var dpr=Math.min(window.devicePixelRatio||1,2);
+    var w=Math.max(2,Math.round((r.width||window.innerWidth)*dpr));
+    var h=Math.max(2,Math.round((r.height||window.innerHeight)*dpr));
+    /* cap the backing store so a 4K TV cannot make this expensive on a software path */
+    if(w>1920){ h=Math.round(h*1920/w); w=1920; }
+    if(cv.width!==w||cv.height!==h){ cv.width=w; cv.height=h; }
+  }
+  window.addEventListener('resize',resize);
+  window.addEventListener('orientationchange',resize);
+  resize();
+  window.__castFrames=0;
+  function frame(){
+    resize();
+    var cw=cv.width, ch=cv.height;
+    ctx.globalAlpha=1;
+    ctx.fillStyle='#000';
+    ctx.fillRect(0,0,cw,ch);
+    for(var i=0;i<clips.length;i++){
+      var v=clips[i];
+      var cur=alpha.get(v), tg=target(v);
+      var next=cur+(tg-cur)*0.12;
+      if(Math.abs(next-tg)<0.01) next=tg;
+      alpha.set(v,next);
+      if(next<=0.004) continue;
+      var vw=v.videoWidth, vh=v.videoHeight;
+      if(!vw||!vh) continue;
+      var s=Math.min(cw/vw,ch/vh);
+      var w=vw*s, h=vh*s;
+      ctx.globalAlpha=next;
+      try{ ctx.drawImage(v,(cw-w)/2,(ch-h)/2,w,h); }catch(e){}
+    }
+    ctx.globalAlpha=1;
+    window.__castFrames++;
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
 </script>
 </body>
 </html>
