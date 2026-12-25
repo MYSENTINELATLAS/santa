@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v32 self</div>
+<div id="ver">v33 self</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -1351,15 +1351,21 @@ document.addEventListener('visibilitychange', function(){
    he should never have to know about a cache or press reload to get a fix. when the
    published version differs from the one on screen, and he is not mid conversation, it
    reloads once and carries on. */
-let pageVer = '';
+let pageVer = '', reloadedFor = '';
 try { pageVer = document.getElementById('ver').textContent; } catch(e) {}
+try { reloadedFor = sessionStorage.getItem('santa.reloaded') || ''; } catch(e) {}
 setInterval(function(){
   if (busy || listening || document.hidden || !pageVer) return;
   fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' })
     .then(function(r){ return r.text(); })
     .then(function(t){
       const m = t.match(/<div id="ver">([^<]+)<\/div>/);
-      if (m && m[1] !== pageVer) location.reload();
+      /* one reload per version, ever. without that a stale cache on one side and a fresh
+         one on the other could bounce the page back and forth forever. */
+      if (m && m[1] !== pageVer && reloadedFor !== m[1]) {
+        try { sessionStorage.setItem('santa.reloaded', m[1]); } catch(e) {}
+        location.reload();
+      }
     })
     .catch(function(){});
 }, 45000);
