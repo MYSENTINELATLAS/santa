@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v42 turn</div>
+<div id="ver">v43 steady</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -408,6 +408,9 @@ function camTrack(){
   return tr || null;
 }
 function startFollow(){
+  document.body.dataset.follow = 'off';
+  return;
+  /* eslint-disable no-unreachable */
   const tr = camTrack();
   if (!tr || !tr.getCapabilities) { document.body.dataset.follow = 'no'; return; }
   let c = null;
@@ -1200,16 +1203,39 @@ async function sayHello(){
   lastSpoke = Date.now();
 }
 
+let greetTries = 0;
 function greetOnce(){
   if (greeted) return;
+  /* if he is already mid sentence, wait for a gap instead of giving up forever */
+  if (busy || talking) {
+    if (greetTries++ < 60) setTimeout(greetOnce, 800);
+    return;
+  }
   greeted = true;
-  setTimeout(function(){
-    if (busy || !camOn) return;
-    lastSpoke = Date.now();
-    /* recorded hello, so his first words land immediately */
-    sayHello().catch(function(){ try { ask("", true); } catch(e) {} });
-  }, 900);
+  lastSpoke = Date.now();
+  sayHello().catch(function(){ try { ask("", true); } catch(e) {} });
 }
+/* ---------- the camera cannot quietly die ---------- */
+let camClock = -1, camStalls = 0, camBusy = false;
+setInterval(function(){
+  try {
+    if (camBusy) return;
+    const tr = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+    if (!tr || tr.readyState === 'ended') {
+      if (camOn) { camBusy = true; startCamera().then(function(){ camBusy = false; }).catch(function(){ camBusy = false; }); }
+      return;
+    }
+    if (cam.currentTime === camClock) {
+      camStalls++;
+      if (camStalls >= 3) {
+        camStalls = 0;
+        camBusy = true;
+        startCamera().then(function(){ camBusy = false; }).catch(function(){ camBusy = false; });
+      }
+    } else { camStalls = 0; camClock = cam.currentTime; }
+  } catch(e) {}
+}, 3000);
+
 setInterval(function(){
   if (!greeted || busy || talking || !earsWanted || !camOn) return;
   if (Date.now() - lastSpoke < 35000) return;
