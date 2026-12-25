@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v34 tv sound</div>
+<div id="ver">v35 one voice</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -779,6 +779,21 @@ async function runCheck(){
     mark(l6, false, 'Chrome would not start the audio. tap the screen once and check again.');
   }
 
+  const l6b = line('one speaker only');
+  try {
+    const devs = {};
+    for (let i = 0; i < audioLog.length; i++) devs[audioLog[i].dev] = 1;
+    const names = Object.keys(devs);
+    const live = voice.sinkId || 'default';
+    const liveName = live === 'default' || !live ? 'the Windows default speaker' : spkName();
+    mark(l6b, names.length <= 1,
+      names.length === 0
+        ? 'nothing has played yet. say hello to him once and check again.'
+        : (names.length === 1
+            ? 'every sound so far went to ' + liveName
+            : 'SOUND WENT TO ' + names.length + ' DIFFERENT DEVICES: ' + names.join(', ') + '. tell James this line.'));
+  } catch(e) { mark(l6b, true, 'not measured yet'); }
+
   const l8 = line('leap motion');
   mark(l8, leapOn, leapOn
     ? 'the leap is reading fingertips exactly, so a poke anywhere counts.'
@@ -824,7 +839,28 @@ function playB64(b64){
   });
 }
 
-function play(src){
+/* ---------- ONLY ONE SOUND CAN EXIST AT A TIME ----------
+   the recorded answers, the reactions he says while he thinks, the songs and the live
+   answer all used separate players, so two of his voices could be running at once and
+   cut across each other. that alone sounds like jumping. every new sound now silences
+   everything else first, and the chosen speaker is re-asserted on the element before it
+   starts, so a device that drifted is pulled back on the same call. */
+let audioLog = [];
+function note(src, dev){
+  audioLog.push({ t: Date.now(), src: String(src).split('/').pop().slice(0, 26), dev: dev || 'default' });
+  if (audioLog.length > 12) audioLog.shift();
+}
+function hush(keep){
+  try { if (keep !== voice) voice.pause(); } catch(e) {}
+  try { if (keep !== beatEl && beatEl) beatEl.pause(); } catch(e) {}
+  try { for (let i = 0; i < HELLOS.length; i++) { const e = HELLOS[i].el; if (e && e !== keep) e.pause(); } } catch(e) {}
+  try { for (const k in bankAudio) { const e = bankAudio[k]; if (e && e !== keep) e.pause(); } } catch(e) {}
+}
+async function play(src){
+  hush(voice);
+  if (spkLive && voice.sinkId !== spkLive) {
+    try { await voice.setSinkId(spkLive); } catch(e) {}
+  }
   return new Promise(function(resolve){
     window.__played = true;
     voice.pause();
@@ -833,6 +869,7 @@ function play(src){
     const done = function(){ resolve(); };
     voice.onended = done;
     voice.onerror = done;
+    note(src, voice.sinkId || 'default');
     const p = voice.play();
     if (p && p.catch) p.catch(done);
   });
@@ -908,6 +945,7 @@ function nextBeat(){
 }
 function sayBeat(){
   if (!awaitingAnswer) return;
+  hush(beatEl);
   try {
     const src = nextBeat();
     beatEl = beatPool[src] || new Audio(src);
@@ -923,6 +961,7 @@ function sayBeat(){
       }
     };
     beatEl.onerror = function(){ stopTalking(); };
+    note(src, beatEl.sinkId || 'default');
     const p = beatEl.play();
     if (p && p.catch) p.catch(function(){ stopTalking(); });
   } catch(e) { try { stopTalking(); } catch(e2) {} }
