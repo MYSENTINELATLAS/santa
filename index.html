@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v40 steady</div>
+<div id="ver">v41 turn</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -399,6 +399,7 @@ async function startCamera(){
    motors toward it, so he turns to whoever is talking. When the camera does not offer the
    controls, nothing here runs and the camera's own auto tracking has to do the job. */
 let ptzCaps = null, ptzTimer = null, panNow = 0, tiltNow = 0, panAt = 0, followPrev = null;
+let stallSeen = 0, lastCamClock = -1;
 const fcv = document.createElement('canvas'); fcv.width = 32; fcv.height = 18;
 const fcx = fcv.getContext('2d', { willReadFrequently: true });
 
@@ -418,15 +419,33 @@ function startFollow(){
     panNow = (typeof st.pan === 'number') ? st.pan : (c.pan.min + c.pan.max) / 2;
     tiltNow = (typeof st.tilt === 'number') ? st.tilt : (c.tilt.min + c.tilt.max) / 2;
   } catch(e) { panNow = (c.pan.min + c.pan.max) / 2; tiltNow = (c.tilt.min + c.tilt.max) / 2; }
-  /* the nudger is off. it never turned his camera, and asking a camera for a control it
-     does not have can stall its video, which is a freeze for a follower that never worked. */
-  document.body.dataset.follow = 'idle';
+  /* ARMED ONLY WHEN THE CAMERA REALLY OFFERS PAN AND TILT.
+     His remote's arrows move the camera, so the motors and the power are fine and the only
+     question is whether the camera hands the browser those controls. If it does, the page
+     turns it toward whoever is moving. If it does not, this never runs, because asking a
+     camera for a control it does not have is what stalled his video before. */
+  stallSeen = 0; lastCamClock = -1;
+  if (ptzTimer) clearInterval(ptzTimer);
+  ptzTimer = setInterval(followStep, 500);
+  document.body.dataset.follow = 'on';
+  statusEl.textContent = 'Santa is watching you.';
 }
 async function followStep(){
   const tr = camTrack();
   if (!tr || !ptzCaps || !camOn) return;
   try {
     if (cam.readyState < 2 || !cam.videoWidth) return;
+    /* if the picture stops advancing, the camera is not happy with what we are asking.
+       it stands down for good rather than freeze the show. */
+    if (cam.currentTime === lastCamClock) {
+      stallSeen++;
+      if (stallSeen >= 4) {
+        ptzCaps = null;
+        if (ptzTimer) { clearInterval(ptzTimer); ptzTimer = null; }
+        document.body.dataset.follow = 'stalled';
+        return;
+      }
+    } else { stallSeen = 0; lastCamClock = cam.currentTime; }
     fcx.drawImage(cam, 0, 0, 32, 18);
     const d = fcx.getImageData(0, 0, 32, 18).data;
     const lum = new Float32Array(576);
@@ -446,7 +465,7 @@ async function followStep(){
         const cx = sx / tot, cy = sy / tot;
         const dx = (cx - 16) / 16, dy = (cy - 9) / 9;
         const now = Date.now();
-        if (now - panAt > 550 && (Math.abs(dx) > 0.30 || Math.abs(dy) > 0.36)) {
+        if (!busy && now - panAt > 700 && (Math.abs(dx) > 0.34 || Math.abs(dy) > 0.40)) {
           panAt = now;
           const sp = (ptzCaps.pan.max - ptzCaps.pan.min) * 0.04;
           const stp = (ptzCaps.tilt.max - ptzCaps.tilt.min) * 0.04;
