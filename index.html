@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v31 light</div>
+<div id="ver">v32 self</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -413,18 +413,37 @@ function allAudioEls(){
   try { for (const k in bankAudio) out.push(bankAudio[k]); } catch(e) {}
   return out;
 }
+/* the speakerphone names itself in Windows, so the page can find it on its own. nobody
+   should have to open a dropdown and hunt for it. */
+function autoSpeaker(devs){
+  const re = /tongveo|speakerphone|conference|ptz|usb audio/i;
+  for (let i = 0; i < devs.length; i++) {
+    const d = devs[i];
+    if (!d.deviceId || d.deviceId === 'default') continue;
+    if (re.test(d.label || '')) return d.deviceId;
+  }
+  return '';
+}
 async function lockSpeaker(){
   let want = savedSpk();
-  let outs = [];
-  try {
-    const devs = await navigator.mediaDevices.enumerateDevices();
-    outs = devs.filter(function(d){ return d.kind === 'audiooutput'; }).map(function(d){ return d.deviceId; });
-  } catch(e) {}
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch(e) {}
+  const outs = devs.filter(function(d){ return d.kind === 'audiooutput'; }).map(function(d){ return d.deviceId; });
+  /* nothing saved yet: take the speakerphone by name and remember it, so the very first
+     load already lands on the right device */
+  if (!want) {
+    const found = autoSpeaker(devs);
+    if (found) {
+      want = found;
+      try { localStorage.setItem('santa.spk', found); } catch(e) {}
+    }
+  }
   /* a saved id that no longer exists (unplugged, or saved before permission) makes
      setSinkId refuse, and the refused element falls back to the default on its own */
   if (want && outs.length && outs.indexOf(want) < 0) {
-    want = '';
-    try { localStorage.setItem('santa.spk', ''); } catch(e) {}
+    const found = autoSpeaker(devs);
+    want = found || '';
+    try { localStorage.setItem('santa.spk', want); } catch(e) {}
   }
   if (typeof voice.setSinkId !== 'function') { spkLive = ''; return ''; }
   let ok = true;
@@ -1327,6 +1346,23 @@ document.addEventListener('visibilitychange', function(){
     earsOn(2500);
   }
 });
+
+/* ---------- the page updates itself ----------
+   he should never have to know about a cache or press reload to get a fix. when the
+   published version differs from the one on screen, and he is not mid conversation, it
+   reloads once and carries on. */
+let pageVer = '';
+try { pageVer = document.getElementById('ver').textContent; } catch(e) {}
+setInterval(function(){
+  if (busy || listening || document.hidden || !pageVer) return;
+  fetch(location.pathname + '?probe=' + Date.now(), { cache: 'no-store' })
+    .then(function(r){ return r.text(); })
+    .then(function(t){
+      const m = t.match(/<div id="ver">([^<]+)<\/div>/);
+      if (m && m[1] !== pageVer) location.reload();
+    })
+    .catch(function(){});
+}, 45000);
 
 wake();
 </script>
