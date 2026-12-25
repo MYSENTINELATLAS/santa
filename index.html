@@ -1,0 +1,679 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate">
+<meta http-equiv="Pragma" content="no-cache">
+<meta http-equiv="Expires" content="0">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>Santa for Nikki and Leo</title><!--Santa Live</title>
+<style>
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{margin:0;height:100%;background:#000;overflow:hidden;font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif;color:#fff}
+  #stage{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center}
+  #stage video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;display:block;background:#000}
+  #loop{opacity:0;transition:opacity .6s ease}
+  #loop.on{opacity:1}
+  #talkclip{opacity:0;transition:opacity .28s ease}
+  #talkclip.on{opacity:1}
+  /* press F to flip Santa for the glass, in case the reflection comes out reversed */
+  #stage.flipY video:not(#cam){transform:scaleY(-1)}
+  #stage.flipX video:not(#cam){transform:scaleX(-1)}
+  #stage.flipR video:not(#cam){transform:rotate(180deg)}
+  #ver{position:fixed;right:12px;bottom:8px;z-index:8;color:#6b5a3a;font:600 11px/1 -apple-system,sans-serif;
+    letter-spacing:.04em;pointer-events:none;opacity:.75}
+  #fliptoast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9;background:rgba(10,8,5,.95);
+    border:1px solid #4a3a1e;color:#ffe9bd;font:700 13px/1 -apple-system,sans-serif;padding:10px 16px;border-radius:10px;
+    opacity:0;transition:opacity .3s ease;pointer-events:none}
+  #fliptoast.on{opacity:1}
+  #cam{position:fixed;right:12px;top:12px;width:150px;height:112px;object-fit:cover;border-radius:12px;
+       border:1px solid #3a2f1c;background:#0a0805;z-index:7;transform:scaleX(-1);opacity:.85}
+  #cam.off{display:none}
+  #bottom{position:fixed;left:0;right:0;bottom:0;padding:14px 12px 22px;display:flex;flex-direction:column;gap:10px;
+          align-items:center;background:linear-gradient(to top,rgba(0,0,0,.94),rgba(0,0,0,.5) 70%,transparent);z-index:6;
+          transition:opacity .4s ease}
+  #bottom.fade{opacity:0;pointer-events:none}
+  #panel{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);width:min(560px,92vw);
+        max-height:78vh;overflow:auto;background:rgba(10,8,5,.97);border:1px solid #4a3a1e;border-radius:16px;
+        z-index:12;display:none;box-shadow:0 18px 60px rgba(0,0,0,.8)}
+  #panel.open{display:block}
+  #panelhead{position:sticky;top:0;background:rgba(10,8,5,.99);padding:14px 16px 10px;font:700 15px/1 -apple-system,sans-serif;
+        color:#fff2d4;display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #3a2f1c}
+  #panelclose{font:600 13px/1 -apple-system,sans-serif;color:#8ef0b8;cursor:pointer;padding:6px 10px;
+        border:1px solid rgba(142,240,184,.4);border-radius:9px}
+  #panellist{padding:8px 16px 16px}
+  .chk{display:flex;gap:10px;padding:9px 0;border-bottom:1px solid rgba(255,255,255,.06);font:500 13px/1.45 -apple-system,sans-serif}
+  .chk:last-child{border-bottom:none}
+  .chk .mark{flex:0 0 18px;font-weight:800}
+  .chk.good .mark{color:#6ee7a0}
+  .chk.bad .mark{color:#ff7b7b}
+  .chk.wait .mark{color:#ffd777}
+  .chk .what{color:#fff;font-weight:700}
+  .chk .why{color:#bdb2a0;font-weight:500}
+  #talk{appearance:none;border:2px solid #8ef0b8;background:rgba(6,26,16,.92);color:#d8ffee;font-family:inherit;
+        font-size:24px;font-weight:700;padding:22px 40px;border-radius:60px;cursor:pointer;min-width:300px}
+  #talk.live{border-color:#ff6b6b;background:rgba(52,6,6,.94);color:#ffdede}
+  #talk.busy{border-color:#ffd777;background:rgba(40,30,6,.94);color:#ffeeb8}
+  #row{display:flex;gap:10px;flex-wrap:wrap;justify-content:center}
+  button.small{appearance:none;border:1px solid rgba(255,215,119,.45);background:rgba(20,12,6,.85);color:#fff2d4;
+        font-family:inherit;font-size:14px;font-weight:600;padding:11px 16px;border-radius:12px;cursor:pointer}
+  select.small{max-width:230px;background:rgba(20,12,6,.85);color:#fff2d4;border:1px solid rgba(255,215,119,.45);
+        font-family:inherit;font-size:13px;font-weight:600;padding:11px 10px;border-radius:12px;cursor:pointer;outline:none}
+  .micname{max-width:210px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+        color:#8a7a58;font-size:11px;letter-spacing:.2px}
+  #status{font-size:13px;color:#8a7a58;min-height:18px;text-align:center;letter-spacing:.3px}
+  #heard{position:fixed;left:0;right:0;bottom:190px;text-align:center;font-size:13px;color:#5f4f33;padding:0 20px;z-index:5}
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="entrance" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/9fc8f8816d9ec4b9cd9f8d9965eb1836_santa_chimney.mp4" autoplay muted playsinline preload="auto"></video>
+  <video id="loop" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/0f15eb689ead3c8895548040af3da468_santa_idle.mp4" muted playsinline preload="auto" loop></video>
+<video id="talkclip" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/14bb487347e6214e832cf0dc6ba1f3ef_santa_talking.mp4" muted playsinline preload="auto" loop></video>
+</div>
+<video id="cam" autoplay muted playsinline></video>
+<div id="heard"></div>
+<div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
+<div id="ver">v4 hands-free</div>
+<div id="fliptoast"></div>
+<div id="bottom">
+  <div id="status">Santa can hear you. just talk.</div>
+  <button id="talk">● Ears on</button>
+  <div id="row">
+    <button class="small" id="look">👀 Santa, look at us</button>
+    <button class="small" id="camtoggle">camera on</button>
+    <select class="small" id="pickcam" title="which camera sees the boys"></select>
+    <select class="small" id="pickspk" title="where Santa's voice comes out"></select>
+    <span class="micname" id="pickmic" title="the microphone Chrome will use">microphone</span>
+    <button class="small" id="restart">chimney again</button>
+    <button class="small" id="check">check the setup</button>
+  </div>
+</div>
+<div id="panel">
+  <div id="panelhead">Setup check<span id="panelclose">close</span></div>
+  <div id="panellist"></div>
+</div>
+<canvas id="grab" width="640" height="480" style="display:none"></canvas>
+<audio id="voice" preload="auto"></audio>
+
+<script>
+/* where Santa's brain and voice live */
+const SANTA_URL = "https://base44.app/api/apps/6a09708259921a5857f38cd3/functions/santaLive";
+const CANNED_HO = "https://base44.app/api/apps/6a09708259921a5857f38cd3/files/mp/public/6a09708259921a5857f38cd3/24afae1c0f1dc25d0e0d852b6820bdfd_ho_ho_ho.mp3";
+/* the clips sit next to this page in the kit. If one is missing, they are also in the cloud,
+   so he still shows up. */
+const CLOUD = {
+  chimney: "https://base44.app/api/apps/6a09708259921a5857f38cd3/files/mp/public/6a09708259921a5857f38cd3/9fc8f8816d9ec4b9cd9f8d9965eb1836_santa_chimney.mp4",
+  idle: "https://base44.app/api/apps/6a09708259921a5857f38cd3/files/mp/public/6a09708259921a5857f38cd3/0f15eb689ead3c8895548040af3da468_santa_idle.mp4",
+  talking: "https://base44.app/api/apps/6a09708259921a5857f38cd3/files/mp/public/6a09708259921a5857f38cd3/14bb487347e6214e832cf0dc6ba1f3ef_santa_talking.mp4"
+};
+
+const entrance = document.getElementById('entrance');
+const loopVid  = document.getElementById('loop');
+const talkVid  = document.getElementById('talkclip');
+const stageEl  = document.getElementById('stage');
+const flipToast = document.getElementById('fliptoast');
+const FLIPS = ['', 'flipY', 'flipX', 'flipR'];
+const FLIPNAME = {'':'normal, for a screen', 'flipY':'flipped upside down', 'flipX':'flipped left to right', 'flipR':'turned right around'};
+let flipNow = '';
+try { flipNow = localStorage.getItem('santa.flip') || ''; } catch(e) {}
+function applyFlip(mode){
+  FLIPS.forEach(function(f){ if (f) stageEl.classList.remove(f); });
+  if (mode) stageEl.classList.add(mode);
+  flipNow = mode;
+  try { localStorage.setItem('santa.flip', mode); } catch(e) {}
+  if (flipToast){
+    flipToast.textContent = 'Santa is ' + FLIPNAME[mode] + ' (F to change)';
+    flipToast.classList.add('on');
+    clearTimeout(flipToast._t);
+    flipToast._t = setTimeout(function(){ flipToast.classList.remove('on'); }, 2200);
+  }
+}
+if (flipNow) applyFlip(flipNow);
+document.addEventListener('keydown', function(e){
+  if (e.key === 'f' || e.key === 'F') {
+    e.preventDefault();
+    applyFlip(FLIPS[(FLIPS.indexOf(flipNow) + 1) % FLIPS.length]);
+  }
+});
+const cam   = document.getElementById('cam');
+const voice = document.getElementById('voice');
+const talk  = document.getElementById('talk');
+const statusEl = document.getElementById('status');
+const heard = document.getElementById('heard');
+const grab  = document.getElementById('grab');
+const bottom = document.getElementById('bottom');
+
+const diag = document.getElementById('diag');
+function warn(msg){ diag.style.display='block'; diag.textContent = msg; }
+
+/* double-clicking the html file is not a secure page, so Chrome refuses the camera and mic */
+if (location.protocol === 'file:') {
+  warn('Open this from its web address, not by double-clicking the file.\n' +
+       'A file on disk cannot use the camera or the microphone.');
+}
+
+let history = [];
+let busy = false;
+let listening = false;
+let camOn = true;
+
+/* ---------- the chimney, then he stays and keeps moving ---------- */
+let entranceWatch = null;
+function playEntrance(){
+  loopVid.classList.remove('on');
+  try { loopVid.pause(); } catch(e) {}
+  entrance.style.display = '';
+  entrance.currentTime = 0;
+  const p = entrance.play();
+  if (p && p.catch) p.catch(function(){ startLoop(); });
+  /* if the clip never reports ended, he still ends up standing there */
+  clearTimeout(entranceWatch);
+  entranceWatch = setTimeout(startLoop, 14000);
+}
+function startLoop(){
+  clearTimeout(entranceWatch);
+  entrance.style.display = 'none';
+  try { entrance.pause(); } catch(e) {}
+  loopVid.classList.add('on');
+  if (loopVid.paused) { loopVid.currentTime = 0; }
+  const p = loopVid.play();
+  if (p && p.catch) p.catch(function(){});
+}
+/* he talks while his voice is going and stands calmly the rest of the time */
+let talking = false;
+function startTalking(){
+  if (talking) return;
+  talking = true;
+  try { talkVid.currentTime = 0; } catch(e) {}
+  talkVid.classList.add('on');
+  const p = talkVid.play();
+  if (p && p.catch) p.catch(function(){});
+}
+function stopTalking(){
+  if (!talking) return;
+  talking = false;
+  talkVid.classList.remove('on');
+  setTimeout(function(){
+    if (!talking) { try { talkVid.pause(); } catch(e) {} }
+  }, 340);
+}
+talkVid.addEventListener('error', function(){
+  if (talkVid.dataset.fellBack) return;
+  talkVid.dataset.fellBack = '1';
+  talkVid.src = CLOUD.talking;
+  talkVid.load();
+  talkVid.play().catch(function(){});
+});
+
+entrance.addEventListener('ended', startLoop);
+let entFellBack = false;
+entrance.addEventListener('error', function(){
+  if (!entFellBack) {
+    entFellBack = true;
+    entrance.src = CLOUD.chimney;
+    entrance.load();
+    const p2 = entrance.play();
+    if (p2 && p2.catch) p2.catch(function(){ startLoop(); });
+    return;
+  }
+  warn('the chimney clip would not load. check the internet and refresh.');
+  startLoop();
+});
+let loopFellBack = false;
+loopVid.addEventListener('error', function(){
+  if (!loopFellBack) {
+    loopFellBack = true;
+    loopVid.src = CLOUD.idle;
+    loopVid.load();
+    const p2 = loopVid.play();
+    if (p2 && p2.catch) p2.catch(function(){});
+    return;
+  }
+  warn('the standing clip would not load. check the internet and refresh.');
+});
+/* if the entrance file is missing he just starts standing there */
+entrance.addEventListener('loadeddata', function(){}, {once:true});
+playEntrance();
+
+/* ---------- camera ---------- */
+/* A PTZ camera, a webcam and a phone all show up here. Pick the one that points at the boys
+   and it is remembered next time. */
+let stream = null;
+let primed = false;
+function savedCam(){ try { return localStorage.getItem('santa.cam') || ''; } catch(e) { return ''; } }
+
+async function startCamera(){
+  if (stream) { stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
+  const id = savedCam();
+  const want = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  if (id) want.deviceId = { exact: id }; else want.facingMode = 'user';
+  try {
+    stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false });
+  } catch(e) {
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
+    catch(e2) {
+      camOn = false;
+      document.getElementById('camtoggle').textContent = 'camera off';
+      cam.classList.add('off');
+      statusEl.textContent = 'no camera yet, Santa can still hear you';
+      return;
+    }
+  }
+  cam.srcObject = stream;
+  camOn = true;
+  document.getElementById('camtoggle').textContent = 'camera on';
+  cam.classList.remove('off');
+  if (!primed) { primed = true; primeAudio(); } else { listDevices(); }
+}
+
+async function listDevices(){
+  if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
+  let devs = [];
+  try { devs = await navigator.mediaDevices.enumerateDevices(); } catch(e) { return; }
+  const cams = devs.filter(function(d){ return d.kind === 'videoinput'; });
+  const mics = devs.filter(function(d){ return d.kind === 'audioinput'; });
+  const spks = devs.filter(function(d){ return d.kind === 'audiooutput'; });
+
+  const sel = document.getElementById('pickcam');
+  const cur = (stream && stream.getVideoTracks()[0] && stream.getVideoTracks()[0].getSettings().deviceId) || savedCam();
+  sel.innerHTML = '';
+  cams.forEach(function(d, i){
+    const o = document.createElement('option');
+    o.value = d.deviceId;
+    o.textContent = d.label || ('camera ' + (i + 1));
+    if (d.deviceId === cur) o.selected = true;
+    sel.appendChild(o);
+  });
+
+  const spk = document.getElementById('pickspk');
+  const canSink = typeof voice.setSinkId === 'function';
+  spk.style.display = canSink ? '' : 'none';
+  if (canSink) {
+    let want = '';
+    try { want = localStorage.getItem('santa.spk') || ''; } catch(e) {}
+    spk.innerHTML = '';
+    const dflt = document.createElement('option');
+    dflt.value = '';
+    dflt.textContent = 'Santa out: system default';
+    spk.appendChild(dflt);
+    spks.forEach(function(d, i){
+      const o = document.createElement('option');
+      o.value = d.deviceId;
+      o.textContent = d.label || ('speaker ' + (i + 1));
+      if (d.deviceId === want) o.selected = true;
+      spk.appendChild(o);
+    });
+  }
+
+  const mic = mics.find(function(d){ return d.deviceId === 'default'; }) || mics[0];
+  document.getElementById('pickmic').textContent = mic ? (mic.label || 'default microphone') : 'no microphone found';
+}
+
+function sink(el, id){
+  if (typeof el.setSinkId !== 'function') return;
+  el.setSinkId(id || '').catch(function(){});
+}
+function savedSpk(){ try { return localStorage.getItem('santa.spk') || ''; } catch(e) { return ''; } }
+
+document.getElementById('pickspk').onchange = function(e){
+  e.stopPropagation();
+  try { localStorage.setItem('santa.spk', e.target.value); } catch(err) {}
+  sink(voice, e.target.value);
+  statusEl.textContent = 'Santa speaks through the speaker now';
+};
+
+document.getElementById('pickcam').onchange = function(e){
+  e.stopPropagation();
+  try { localStorage.setItem('santa.cam', e.target.value); } catch(err) {}
+  statusEl.textContent = 'camera switched';
+  startCamera();
+};
+
+/* Chrome only shows real device names after the mic has been allowed once, so ask now
+   rather than in the middle of a visit. The track is released immediately. */
+async function primeAudio(){
+  try {
+    const s2 = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    s2.getTracks().forEach(function(t){ t.stop(); });
+  } catch(e) {}
+  await listDevices();
+  sink(voice, savedSpk());
+}
+
+if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener('devicechange', function(){ listDevices(); });
+}
+startCamera();
+
+document.getElementById('camtoggle').onclick = function(e){
+  e.stopPropagation();
+  if (camOn) { camOn = false; cam.classList.add('off'); document.getElementById('camtoggle').textContent = 'camera off'; }
+  else { startCamera(); }
+};
+
+function frame(){
+  if (!camOn || !cam.videoWidth) return null;
+  try {
+    const g = grab.getContext('2d');
+    g.drawImage(cam, 0, 0, grab.width, grab.height);
+    return grab.toDataURL('image/jpeg', 0.72);
+  } catch(e) { return null; }
+}
+
+/* ---------- talk to him ---------- */
+async function ask(text, withPhoto){
+  if (busy) return;
+  busy = true;
+  talk.classList.add('busy');
+  statusEl.textContent = 'Santa is listening...';
+  if (text) heard.textContent = '“' + text + '”';
+  /* if he takes a beat, he chuckles so the room is never silent */
+  let chuckle = setTimeout(function(){
+    const v2 = new Audio(CANNED_HO);
+    v2.volume = 0.9;
+    sink(v2, savedSpk());
+    v2.play().catch(function(){});
+  }, 1700);
+  try {
+    const body = { message: text || "", history: history };
+    if (withPhoto) { const f = frame(); if (f) body.image = f; }
+    const ctl = new AbortController();
+    const to = setTimeout(function(){ ctl.abort(); }, 25000);
+    const res = await fetch(SANTA_URL, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+      signal: ctl.signal
+    });
+    clearTimeout(to);
+    clearTimeout(chuckle);
+    const data = await res.json();
+    if (!res.ok || !data.reply) throw new Error(data.error || 'no reply');
+    history.push({ role: "user", content: text || "(they looked at you)" });
+    history.push({ role: "assistant", content: data.reply });
+    if (history.length > 10) history = history.slice(-10);
+    statusEl.textContent = data.saw ? 'Santa can see you' : '';
+    if (data.audio_b64) {
+      startTalking();
+      await playB64(data.audio_b64);
+      stopTalking();
+    } else if (data.audio_url) {
+      startTalking();
+      await play(data.audio_url);
+      stopTalking();
+    } else {
+      statusEl.textContent = data.reply;
+    }
+  } catch(err) {
+    clearTimeout(chuckle);
+    /* offline or the endpoint hiccuped: he still answers from the recorded set */
+    statusEl.textContent = 'Santa is busy, one moment';
+    play(CANNED_HO);
+  } finally {
+    busy = false;
+    talk.classList.remove('busy');
+    earsOn(420);            /* his turn is over, listen again without anyone pressing anything */
+  }
+}
+
+/* ---- setup check: prove every link before the boys walk in ---- */
+const panel = document.getElementById('panel');
+const panellist = document.getElementById('panellist');
+document.getElementById('panelclose').onclick = function(){ panel.classList.remove('open'); };
+document.getElementById('check').onclick = function(e){ e.stopPropagation(); runCheck(); };
+
+function line(what){
+  const d = document.createElement('div');
+  d.className = 'chk wait';
+  d.innerHTML = '<span class="mark">...</span><span><span class="what"></span> <span class="why"></span></span>';
+  d.querySelector('.what').textContent = what;
+  panellist.appendChild(d);
+  return d;
+}
+function mark(d, ok, why){
+  d.className = 'chk ' + (ok ? 'good' : 'bad');
+  d.querySelector('.mark').textContent = ok ? 'OK' : 'X';
+  d.querySelector('.why').textContent = why || '';
+}
+
+async function runCheck(){
+  panellist.innerHTML = '';
+  panel.classList.add('open');
+  const t0 = Date.now();
+
+  const l0 = line('this page');
+  mark(l0, true, 'hands-free build v4. his ears open on their own and no button is needed.');
+
+  const l0b = line('his voice starts with no tap');
+  try {
+    const c = audioCtx();
+    mark(l0b, c && c.state === 'running', c && c.state === 'running'
+      ? 'audio is unlocked, he will speak without anyone touching the screen'
+      : 'audio is locked. reload the page once.');
+  } catch(e) { mark(l0b, false, 'audio is locked. reload the page once.'); }
+
+  const l1 = line('chimney clip');
+  const dEnt = isFinite(entrance.duration) ? entrance.duration : 0;
+  if (entrance.readyState >= 2 && dEnt > 1) mark(l1, true, dEnt.toFixed(1) + ' seconds, ready');
+  else if (entrance.readyState >= 2) mark(l1, true, 'ready');
+  else mark(l1, false, 'not loaded yet');
+
+  const l2 = line('standing loop');
+  if (loopVid.readyState >= 2 && loopVid.duration > 1) mark(l2, true, loopVid.duration.toFixed(1) + ' seconds, looping');
+  else mark(l2, false, 'not loaded yet');
+
+  const l2b = line('talking clip');
+  if (talkVid.readyState >= 2 && talkVid.duration > 1) mark(l2b, true, talkVid.duration.toFixed(1) + ' seconds, he moves his mouth while he speaks');
+  else mark(l2b, false, 'not loaded yet');
+
+  const l3 = line('camera on the boys');
+  try {
+    if (!stream) await startCamera();
+    const tr = stream && stream.getVideoTracks()[0];
+    if (tr) mark(l3, true, (tr.label || 'camera') + ' at ' + (tr.getSettings().width || '?') + 'x' + (tr.getSettings().height || '?'));
+    else mark(l3, false, 'no camera. Santa can still hear them.');
+  } catch(e) { mark(l3, false, 'blocked. allow the camera in Chrome.'); }
+
+  const l4 = line('microphone');
+  try {
+    const s2 = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const tr = s2.getAudioTracks()[0];
+    const name = tr ? (tr.label || 'microphone') : 'microphone';
+    s2.getTracks().forEach(function(t){ t.stop(); });
+    mark(l4, true, name + ' (Chrome always uses the Windows default)');
+  } catch(e) { mark(l4, false, 'blocked. allow the mic in Chrome.'); }
+
+  const l5 = line("Santa's brain");
+  try {
+    const started = Date.now();
+    const res = await fetch(SANTA_URL, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ message: 'say hello to Nikki and Leo', history: [] })
+    });
+    const data = await res.json();
+    const ms = Date.now() - started;
+    if (res.ok && (data.audio_b64 || data.audio_url)) {
+      mark(l5, true, 'answered in ' + (ms / 1000).toFixed(1) + 's with his voice attached');
+      lastCheckAudio = data.audio_b64 ? ('b64:' + data.audio_b64) : ('url:' + data.audio_url);
+    } else {
+      mark(l5, false, 'reached it but no voice came back');
+    }
+  } catch(e) { mark(l5, false, 'could not reach it. check the internet.'); }
+
+  const l6 = line('his voice out loud');
+  const spk = savedSpk();
+  let spkName = 'the system default speaker';
+  try {
+    const sel = document.getElementById('pickspk');
+    if (sel && sel.selectedIndex >= 0) spkName = sel.options[sel.selectedIndex].textContent;
+  } catch(e) {}
+  try {
+    if (lastCheckAudio && lastCheckAudio.indexOf('b64:') === 0) {
+      await playB64(lastCheckAudio.slice(4));
+      mark(l6, true, 'he is saying hello right now through ' + spkName);
+    } else {
+      const v3 = new Audio(CANNED_HO);
+      v3.volume = 1;
+      sink(v3, spk);
+      await v3.play();
+      mark(l6, true, 'ho ho ho playing through ' + spkName + '. if you did not hear it, pick the speaker in the dropdown.');
+    }
+  } catch(e) {
+    mark(l6, false, 'Chrome would not start the audio. tap the screen once and check again.');
+  }
+
+  const bad = panellist.querySelectorAll('.chk.bad').length;
+  document.getElementById('panelhead').firstChild.textContent =
+    bad === 0 ? 'Setup check, everything connected' : 'Setup check, ' + bad + ' thing needs fixing';
+  statusEl.textContent = bad === 0 ? 'everything is connected' : bad + ' item did not pass';
+  window.__lastCheck = Date.now();
+}
+let lastCheckAudio = null;
+
+/* his voice, decoded from the bytes the function hands back, so it can start without a tap */
+let ctx = null;
+function audioCtx(){
+  if (!ctx) {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return null;
+    ctx = new AC();
+  }
+  if (ctx.state === 'suspended') ctx.resume().catch(function(){});
+  return ctx;
+}
+
+function playB64(b64){
+  return new Promise(function(resolve){
+    const c = audioCtx();
+    if (!c) return resolve();
+    let bytes;
+    try {
+      const bin = atob(b64);
+      bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    } catch(e) { return resolve(); }
+    c.decodeAudioData(bytes.buffer).then(function(buf){
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.connect(c.destination);
+      if (typeof c.setSinkId === 'function' && savedSpk()) c.setSinkId(savedSpk()).catch(function(){});
+      src.onended = function(){ resolve(); };
+      src.start(0);
+    }).catch(function(){ resolve(); });
+  });
+}
+
+function play(src){
+  return new Promise(function(resolve){
+    voice.pause();
+    voice.src = src;
+    voice.currentTime = 0;
+    const done = function(){ resolve(); };
+    voice.onended = done;
+    voice.onerror = done;
+    const p = voice.play();
+    if (p && p.catch) p.catch(done);
+  });
+}
+
+document.getElementById('look').onclick = function(e){
+  e.stopPropagation();
+  if (!camOn) { statusEl.textContent = 'turn the camera on first'; return; }
+  ask("", true);
+};
+
+document.getElementById('restart').onclick = function(e){
+  e.stopPropagation();
+  history = [];
+  heard.textContent = '';
+  statusEl.textContent = 'back up the chimney';
+  playEntrance();
+};
+
+/* ---------- his ears: always open, nobody presses anything ---------- */
+let earsWanted = true;
+let earsTimer = null;
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null;
+if (SR) {
+  rec = new SR();
+  rec.lang = 'en-US'; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 1;
+  rec.onresult = function(e){
+    const r = e.results[e.results.length - 1];
+    const txt = (r[0].transcript || '').trim();
+    if (txt) heard.textContent = '\u201c' + txt + '\u201d';
+    if (r.isFinal && txt) {
+      stopListening();
+      ask(txt, true);
+    }
+  };
+  /* Chrome shuts the mic after a pause or a network blip. reopen it by itself. */
+  rec.onend = function(){
+    listening = false; paint();
+    if (earsWanted && !busy) earsOn(280);
+  };
+  rec.onerror = function(e){
+    listening = false; paint();
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      earsWanted = false;
+      statusEl.textContent = 'Chrome is blocking the mic. click the icon in the address bar and allow it, then reload.';
+    } else if (earsWanted && !busy) {
+      earsOn(e.error === 'no-speech' || e.error === 'aborted' ? 300 : 800);
+    }
+  };
+  talk.onclick = function(e){
+    e.stopPropagation();
+    try { audioCtx(); } catch(err){}
+    if (busy) return;
+    if (earsWanted) {
+      earsWanted = false; stopListening();
+      statusEl.textContent = 'Santa is not listening. tap again to turn his ears back on.';
+    } else {
+      earsWanted = true; earsOn(120);
+      statusEl.textContent = 'Santa can hear you. just talk.';
+    }
+    paint();
+  };
+} else {
+  talk.onclick = function(e){ e.stopPropagation(); statusEl.textContent = 'this browser has no mic, use Chrome'; };
+}
+
+function earsOn(delay){
+  if (!rec || !earsWanted) return;
+  clearTimeout(earsTimer);
+  earsTimer = setTimeout(function(){
+    if (!rec || !earsWanted || busy || listening) return;
+    startListening();
+  }, delay || 250);
+}
+function startListening(){
+  if (!rec || busy || !earsWanted || listening) return;
+  try { rec.start(); listening = true; statusEl.textContent = 'Santa can hear you. just talk.'; paint(); }
+  catch(err) { listening = false; earsOn(600); paint(); }
+}
+function stopListening(){ try { rec.stop(); } catch(err){} listening = false; paint(); }
+function paint(){
+  talk.classList.toggle('live', listening);
+  talk.textContent = earsWanted ? (listening ? '\u25cf Santa can hear you' : '\u25cf Ears on') : '\ud83d\udd07 Ears off';
+}
+
+paint();
+/* start his ears the moment the page is up */
+setTimeout(function(){ try { primeAudio(); } catch(err){} earsOn(200); }, 900);
+
+/* keep the screen awake, and get the buttons out of the way when nobody is touching it */
+if ('wakeLock' in navigator) { navigator.wakeLock.request('screen').catch(function(){}); }
+let hideT = null;
+function wake(){
+  bottom.classList.remove('fade');
+  clearTimeout(hideT);
+  hideT = setTimeout(function(){ if (!listening && !busy) bottom.classList.add('fade'); }, 12000);
+}
+document.addEventListener('pointerdown', wake);
+document.addEventListener('keydown', wake);
+wake();
+</script>
+</body>
+</html>
