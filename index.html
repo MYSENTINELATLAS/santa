@@ -17,9 +17,21 @@
   #talkclip{opacity:0;transition:opacity .28s ease}
   #talkclip.on{opacity:1}
   /* press F to flip Santa for the glass, in case the reflection comes out reversed */
-  #stage.flipY video:not(#cam){transform:scaleY(-1)}
-  #stage.flipX video:not(#cam){transform:scaleX(-1)}
-  #stage.flipR video:not(#cam){transform:rotate(180deg)}
+  #flipwrap{position:absolute;inset:0}
+  #stage.flipY #flipwrap{transform:scaleY(-1)}
+  #stage.flipX #flipwrap{transform:scaleX(-1)}
+  #stage.flipR #flipwrap{transform:rotate(180deg)}
+  /* he is never a statue: a slow weight shift, a lean, a settle */
+  #drift{position:absolute;inset:0}
+  #drift.live{animation:santaAlive 17s ease-in-out infinite}
+  @keyframes santaAlive{
+    0%{transform:translate3d(0,0,0) scale(1)}
+    18%{transform:translate3d(-8px,3px,0) scale(1.009)}
+    42%{transform:translate3d(2px,-5px,0) scale(1.017)}
+    66%{transform:translate3d(9px,2px,0) scale(1.006)}
+    100%{transform:translate3d(0,0,0) scale(1)}
+  }
+  @media (prefers-reduced-motion: reduce){ #drift.live{animation:none} }
   #ver{position:fixed;right:12px;bottom:8px;z-index:8;color:#6b5a3a;font:600 11px/1 -apple-system,sans-serif;
     letter-spacing:.04em;pointer-events:none;opacity:.75}
   #fliptoast{position:fixed;left:50%;bottom:96px;transform:translateX(-50%);z-index:9;background:rgba(10,8,5,.95);
@@ -67,14 +79,16 @@
 </head>
 <body>
 <div id="stage">
+ <div id="flipwrap"><div id="drift">
   <video id="entrance" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/9fc8f8816d9ec4b9cd9f8d9965eb1836_santa_chimney.mp4" autoplay muted playsinline preload="auto"></video>
   <video id="loop" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/0f15eb689ead3c8895548040af3da468_santa_idle.mp4" muted playsinline preload="auto" loop></video>
-<video id="talkclip" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/14bb487347e6214e832cf0dc6ba1f3ef_santa_talking.mp4" muted playsinline preload="auto" loop></video>
+  <video id="talkclip" src="https://media.base44.com/videos/public/6a09708259921a5857f38cd3/14bb487347e6214e832cf0dc6ba1f3ef_santa_talking.mp4" muted playsinline preload="auto" loop></video>
+ </div></div>
 </div>
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v4 hands-free</div>
+<div id="ver">v5 moves</div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -176,6 +190,7 @@ function startLoop(){
   entrance.style.display = 'none';
   try { entrance.pause(); } catch(e) {}
   loopVid.classList.add('on');
+  document.getElementById('drift').classList.add('live');
   if (loopVid.paused) { loopVid.currentTime = 0; }
   const p = loopVid.play();
   if (p && p.catch) p.catch(function(){});
@@ -198,6 +213,21 @@ function stopTalking(){
     if (!talking) { try { talkVid.pause(); } catch(e) {} }
   }, 340);
 }
+/* every so often he shifts his weight and gestures at them, the way a person does */
+function gestureBurst(){
+  setTimeout(function(){
+    if (!busy && !talking && loopVid.classList.contains('on')) {
+      try { talkVid.currentTime = 0; } catch(e) {}
+      talkVid.classList.add('on');
+      const p = talkVid.play();
+      if (p && p.catch) p.catch(function(){});
+      setTimeout(function(){ if (!talking && !busy) talkVid.classList.remove('on'); }, 2100);
+    }
+    gestureBurst();
+  }, 8000 + Math.random()*8000);
+}
+gestureBurst();
+
 talkVid.addEventListener('error', function(){
   if (talkVid.dataset.fellBack) return;
   talkVid.dataset.fellBack = '1';
@@ -368,13 +398,8 @@ async function ask(text, withPhoto){
   talk.classList.add('busy');
   statusEl.textContent = 'Santa is listening...';
   if (text) heard.textContent = '“' + text + '”';
-  /* if he takes a beat, he chuckles so the room is never silent */
-  let chuckle = setTimeout(function(){
-    const v2 = new Audio(CANNED_HO);
-    v2.volume = 0.9;
-    sink(v2, savedSpk());
-    v2.play().catch(function(){});
-  }, 1700);
+  /* the beat stays quiet on purpose. a laugh here fired on every single answer. */
+  let chuckle = null;
   try {
     const body = { message: text || "", history: history };
     if (withPhoto) { const f = frame(); if (f) body.image = f; }
