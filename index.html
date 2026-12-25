@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v17 present</div>
+<div id="ver">v18 alive</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -735,6 +735,7 @@ setInterval(function(){
   lastSpoke = Date.now();
   ask("", true);
 }, 4000);
+
 
 document.getElementById('look').onclick = function(e){
   e.stopPropagation();
