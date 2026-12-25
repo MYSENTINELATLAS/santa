@@ -75,6 +75,13 @@
         color:#8a7a58;font-size:11px;letter-spacing:.2px}
   #status{font-size:13px;color:#8a7a58;min-height:18px;text-align:center;letter-spacing:.3px}
   #heard{position:fixed;left:0;right:0;bottom:190px;text-align:center;font-size:13px;color:#5f4f33;padding:0 20px;z-index:5}
+  /* an always visible word for what he is doing right now, because the bottom bar fades away */
+  #state{position:fixed;left:12px;top:12px;z-index:9;color:#8a7a5a;font:700 11px/1 -apple-system,sans-serif;
+    letter-spacing:.09em;text-transform:uppercase;pointer-events:none;opacity:.9}
+  #state b{display:inline-block;width:8px;height:8px;border-radius:50%;background:#6b5a3a;margin-right:7px;vertical-align:middle}
+  #state.on b{background:#41d17a}
+  #state.hot b{background:#ffc247}
+  #state.bad b{background:#ff5a5a}
 </style>
 </head>
 <body>
@@ -88,7 +95,8 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v11 eyes</div>
+<div id="ver">v12 live</div>
+<div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -200,6 +208,7 @@ let talking = false;
 function startTalking(){
   if (talking) return;
   talking = true;
+  paint();
   try { talkVid.currentTime = 0; } catch(e) {}
   talkVid.classList.add('on');
   const p = talkVid.play();
@@ -208,6 +217,7 @@ function startTalking(){
 function stopTalking(){
   if (!talking) return;
   talking = false;
+  paint();
   talkVid.classList.remove('on');
   setTimeout(function(){
     if (!talking) { try { talkVid.pause(); } catch(e) {} }
@@ -312,7 +322,10 @@ async function startCamera(){
 }
 
 /* pick the camera that points at the boys, not the one built into the laptop */
+let preferred = false;
 async function preferExternalCamera(){
+  if (preferred) return;
+  preferred = true;
   try {
     const devs = await navigator.mediaDevices.enumerateDevices();
     const cams = devs.filter(function(d){ return d.kind === 'videoinput' && d.deviceId; });
@@ -428,6 +441,7 @@ async function ask(text, withPhoto){
   if (busy) return;
   busy = true;
   talk.classList.add('busy');
+  paint();
   statusEl.textContent = 'Santa is listening...';
   if (text) heard.textContent = '“' + text + '”';
   /* the beat stays quiet on purpose. a laugh here fired on every single answer. */
@@ -685,6 +699,8 @@ if (SR) {
     listening = false; paint();
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       earsWanted = false;
+      micBlocked = true;
+      paint();
       statusEl.textContent = 'Chrome is blocking the mic. click the icon in the address bar and allow it, then reload.';
     } else if (earsWanted && !busy) {
       earsOn(e.error === 'no-speech' || e.error === 'aborted' ? 300 : 800);
@@ -721,10 +737,23 @@ function startListening(){
   catch(err) { listening = false; earsOn(600); paint(); }
 }
 function stopListening(){ try { rec.stop(); } catch(err){} listening = false; paint(); }
+const stateEl = document.getElementById('state');
+const stateTxt = stateEl ? stateEl.querySelector('span') : null;
+function say(word, cls){
+  if (!stateTxt) return;
+  stateTxt.textContent = word;
+  stateEl.className = cls || '';
+}
 function paint(){
   talk.classList.toggle('live', listening);
   talk.textContent = earsWanted ? (listening ? '\u25cf Santa can hear you' : '\u25cf Ears on') : '\ud83d\udd07 Ears off';
+  if (micBlocked) return say('mic blocked', 'bad');
+  if (!earsWanted) return say('ears off', '');
+  if (busy) return say(talking ? 'talking' : 'thinking', 'hot');
+  if (listening) return say('ears open', 'on');
+  return say('waiting', '');
 }
+let micBlocked = false;
 
 /* ---------- touch: he can see a hand reach in and he answers it ---------- */
 const TOUCH = ["audio/touch1.mp3","audio/touch2.mp3","audio/touch3.mp3",
