@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v14 checked</div>
+<div id="ver">v15 instant</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -115,7 +115,7 @@
   <div id="panelhead">Setup check<span id="panelclose">close</span></div>
   <div id="panellist"></div>
 </div>
-<canvas id="grab" width="640" height="480" style="display:none"></canvas>
+<canvas id="grab" width="384" height="288" style="display:none"></canvas>
 <audio id="voice" preload="auto"></audio>
 
 <script>
@@ -447,6 +447,8 @@ async function ask(text, withPhoto){
   busy = true;
   talk.classList.add('busy');
   paint();
+  cancelBeat();
+  beatTimer = setTimeout(sayBeat, 900);
   clearTimeout(busyGuard);
   busyGuard = setTimeout(function(){
     if (!busy) return;
@@ -495,6 +497,7 @@ async function ask(text, withPhoto){
     statusEl.textContent = 'Santa is busy, one moment';
     play(CANNED_HO);
   } finally {
+    cancelBeat();
     clearTimeout(busyGuard);
     busy = false;
     talk.classList.remove('busy');
@@ -670,6 +673,38 @@ function play(src){
     if (p && p.catch) p.catch(done);
   });
 }
+
+
+/* ---------- he answers the moment he hears them ----------
+   writing and speaking a real answer takes a few seconds. a person does not stand there
+   silent, so he gives one short natural reaction in his own voice straight away. if the
+   answer ever came back quickly the reaction is simply cancelled and never plays. */
+const BEATS = ["audio/beat1.mp3","audio/beat2.mp3","audio/beat3.mp3","audio/beat4.mp3","audio/beat5.mp3"];
+let beatDeck = [], beatEl = null, beatTimer = null;
+function nextBeat(){
+  if (!beatDeck.length) {
+    beatDeck = BEATS.slice();
+    for (let i = beatDeck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = beatDeck[i]; beatDeck[i] = beatDeck[j]; beatDeck[j] = t;
+    }
+  }
+  return beatDeck.pop();
+}
+function sayBeat(){
+  try {
+    if (!beatEl) { beatEl = new Audio(); beatEl.preload = 'auto'; }
+    beatEl.pause();
+    beatEl.src = nextBeat();
+    beatEl.currentTime = 0;
+    startTalking();
+    beatEl.onended = function(){ stopTalking(); };
+    beatEl.onerror = function(){ stopTalking(); };
+    const p = beatEl.play();
+    if (p && p.catch) p.catch(function(){ stopTalking(); });
+  } catch(e) { try { stopTalking(); } catch(e2) {} }
+}
+function cancelBeat(){ clearTimeout(beatTimer); beatTimer = null; }
 
 document.getElementById('look').onclick = function(e){
   e.stopPropagation();
