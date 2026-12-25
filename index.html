@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v39 follow</div>
+<div id="ver">v40 steady</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -134,6 +134,32 @@ const CLOUD = {
 const entrance = document.getElementById('entrance');
 const loopVid  = document.getElementById('loop');
 const talkVid  = document.getElementById('talkclip');
+
+/* ---------- NOTHING IS ALLOWED TO SIT STILL ----------
+   a clip that stops advancing is a frozen Santa. every two and a half seconds anything
+   that is meant to be on screen is checked, and if its clock has not moved it is pushed
+   back into motion. this is the difference between a still frame and a show. */
+let stallMark = {};
+setInterval(function(){
+  try {
+    const clips = [[entrance, 1], [loopVid, 0], [talkVid, 0]];
+    for (let i = 0; i < clips.length; i++) {
+      const v = clips[i][0], isLoop = clips[i][1];
+      if (!v) continue;
+      const onScreen = !v.classList.contains('gone') && v.style.display !== 'none' && !v.classList.contains('hidden');
+      const wanted = isLoop ? v.classList.contains('on') : onScreen;
+      if (!wanted) continue;
+      const now = v.currentTime;
+      const key = v.id || ('c' + i);
+      const was = stallMark[key];
+      if (v.paused) { try { v.play(); } catch(e) {} }
+      else if (was !== undefined && Math.abs(now - was) < 0.01 && !v.ended) {
+        try { v.currentTime = now + 0.06; v.play(); } catch(e) {}
+      }
+      stallMark[key] = now;
+    }
+  } catch(e) {}
+}, 2500);
 const stageEl  = document.getElementById('stage');
 const flipToast = document.getElementById('fliptoast');
 const FLIPS = ['', 'flipY', 'flipX', 'flipR'];
@@ -392,10 +418,9 @@ function startFollow(){
     panNow = (typeof st.pan === 'number') ? st.pan : (c.pan.min + c.pan.max) / 2;
     tiltNow = (typeof st.tilt === 'number') ? st.tilt : (c.tilt.min + c.tilt.max) / 2;
   } catch(e) { panNow = (c.pan.min + c.pan.max) / 2; tiltNow = (c.tilt.min + c.tilt.max) / 2; }
-  if (ptzTimer) clearInterval(ptzTimer);
-  ptzTimer = setInterval(followStep, 220);
-  document.body.dataset.follow = 'on';
-  statusEl.textContent = 'Santa is following you.';
+  /* the nudger is off. it never turned his camera, and asking a camera for a control it
+     does not have can stall its video, which is a freeze for a follower that never worked. */
+  document.body.dataset.follow = 'idle';
 }
 async function followStep(){
   const tr = camTrack();
