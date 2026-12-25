@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v22 quick</div>
+<div id="ver">v23 talk</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -507,7 +507,7 @@ async function ask(text, withPhoto){
   paint();
   cancelBeat();
   awaitingAnswer = true; beatCount = 0;
-  beatTimer = setTimeout(sayBeat, 220);
+  beatTimer = setTimeout(sayBeat, 120);
   clearTimeout(busyGuard);
   busyGuard = setTimeout(function(){
     if (!busy) return;
@@ -753,6 +753,17 @@ function play(src){
    answer ever came back quickly the reaction is simply cancelled and never plays. */
 const BEATS = ["audio/beat1.mp3","audio/beat2.mp3","audio/beat3.mp3","audio/beat4.mp3","audio/beat5.mp3"];
 let beatDeck = [], beatEl = null, beatTimer = null, beatCount = 0, awaitingAnswer = false;
+const beatPool = {};
+function preloadBeats(){
+  for (let i = 0; i < BEATS.length; i++) {
+    if (beatPool[BEATS[i]]) continue;
+    const a = new Audio();
+    a.preload = 'auto';
+    a.src = BEATS[i];
+    try { a.load(); } catch(e) {}
+    beatPool[BEATS[i]] = a;
+  }
+}
 function nextBeat(){
   if (!beatDeck.length) {
     beatDeck = BEATS.slice();
@@ -766,9 +777,9 @@ function nextBeat(){
 function sayBeat(){
   if (!awaitingAnswer) return;
   try {
-    if (!beatEl) { beatEl = new Audio(); beatEl.preload = 'auto'; }
-    beatEl.pause();
-    beatEl.src = nextBeat();
+    const src = nextBeat();
+    beatEl = beatPool[src] || new Audio(src);
+    try { beatEl.pause(); } catch(e) {}
     beatEl.currentTime = 0;
     startTalking();
     beatEl.onended = function(){
@@ -776,7 +787,7 @@ function sayBeat(){
       /* still waiting on the real answer: stay in his voice instead of going silent */
       if (awaitingAnswer && busy && beatCount < 3) {
         beatCount++;
-        beatTimer = setTimeout(sayBeat, 340);
+        beatTimer = setTimeout(sayBeat, 120);
       }
     };
     beatEl.onerror = function(){ stopTalking(); };
@@ -794,6 +805,7 @@ function cancelBeat(){
    he speaks first when he comes out of the chimney, and if the room goes quiet for a while
    he says something himself to keep them with him. */
 let greeted = false, lastSpoke = Date.now(), nudges = 0;
+try { preloadBeats(); } catch(e) {}
 function greetOnce(){
   if (greeted) return;
   greeted = true;
