@@ -88,7 +88,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v10 screen</div>
+<div id="ver">v11 eyes</div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -277,7 +277,9 @@ async function startCamera(){
   if (stream) { stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
   const id = savedCam();
   const want = { width: { ideal: 1280 }, height: { ideal: 720 } };
-  if (id) want.deviceId = { exact: id }; else want.facingMode = 'user';
+  /* no facingMode here: on a laptop that means the built in webcam, which points at
+     whoever is at the keyboard instead of at the boys across the room */
+  if (id) want.deviceId = { exact: id };
   try {
     stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false });
   } catch(e) {
@@ -294,7 +296,37 @@ async function startCamera(){
   camOn = true;
   document.getElementById('camtoggle').textContent = 'camera on';
   cam.classList.remove('off');
+  /* nobody has picked a camera yet: take a real external camera over the laptop's own
+     webcam, because the built in one cannot see the boys at all */
+  if (!id) { preferExternalCamera(); }
+  const tr = stream.getVideoTracks && stream.getVideoTracks()[0];
+  if (tr) {
+    const lb = (tr.label || '').replace(/\s+/g,' ').trim();
+    if (lb) {
+      const said = 'Santa is looking through: ' + lb;
+      statusEl.textContent = said;
+      setTimeout(function(){ if (statusEl.textContent === said) statusEl.textContent = 'Santa can hear you. just talk.'; }, 6000);
+    }
+  }
   if (!primed) { primed = true; primeAudio(); } else { listDevices(); }
+}
+
+/* pick the camera that points at the boys, not the one built into the laptop */
+async function preferExternalCamera(){
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    const cams = devs.filter(function(d){ return d.kind === 'videoinput' && d.deviceId; });
+    if (cams.length < 2) return;
+    const curTr = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+    const cur = curTr && curTr.getSettings ? curTr.getSettings().deviceId : '';
+    const ext = cams.find(function(d){
+      return /tongveo|ptz|conference|usb video|usb camera|usb2\.0|usb3|capture|hdmi|elgato|logitech|avermedia|obsbot|meet/i.test(d.label || '');
+    });
+    if (ext && ext.deviceId && ext.deviceId !== cur) {
+      try { localStorage.setItem('santa.cam', ext.deviceId); } catch(e) {}
+      await startCamera();
+    }
+  } catch(e) {}
 }
 
 async function listDevices(){
