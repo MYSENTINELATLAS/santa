@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v33 self</div>
+<div id="ver">v34 tv sound</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -416,13 +416,20 @@ function allAudioEls(){
 /* the speakerphone names itself in Windows, so the page can find it on its own. nobody
    should have to open a dropdown and hunt for it. */
 function autoSpeaker(devs){
-  const re = /tongveo|speakerphone|conference|ptz|usb audio/i;
-  for (let i = 0; i < devs.length; i++) {
-    const d = devs[i];
-    if (!d.deviceId || d.deviceId === 'default') continue;
-    if (re.test(d.label || '')) return d.deviceId;
-  }
-  return '';
+  const phone = /tongveo|speakerphone|conference|ptz|usb audio/i;
+  const tvset = /hdmi|nvidia high definition|display audio|samsung|\blg\b|sony|vizio|tcl|hisense|monitor|tv/i;
+  const pick = function(re){
+    for (let i = 0; i < devs.length; i++) {
+      const d = devs[i];
+      if (!d.deviceId || d.deviceId === 'default') continue;
+      if (d.kind !== 'audiooutput') continue;
+      if (re.test(d.label || '')) return d.deviceId;
+    }
+    return '';
+  };
+  /* the speakerphone first, because that is the one with the reach and the volume.
+     if it is not there, the TV over HDMI is the next best place for his voice. */
+  return pick(phone) || pick(tvset) || '';
 }
 async function lockSpeaker(){
   let want = savedSpk();
