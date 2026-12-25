@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v16 faces</div>
+<div id="ver">v17 present</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -198,6 +198,7 @@ function startLoop(){
   clearTimeout(entranceWatch);
   entrance.style.display = 'none';
   try { entrance.pause(); } catch(e) {}
+  greetOnce();
   loopVid.classList.add('on');
   document.getElementById('drift').classList.add('live');
   if (loopVid.paused) { loopVid.currentTime = 0; }
@@ -450,6 +451,7 @@ function frame(){
 async function ask(text, withPhoto){
   if (busy) return;
   busy = true;
+  lastSpoke = Date.now();
   talk.classList.add('busy');
   paint();
   cancelBeat();
@@ -710,6 +712,29 @@ function sayBeat(){
   } catch(e) { try { stopTalking(); } catch(e2) {} }
 }
 function cancelBeat(){ clearTimeout(beatTimer); beatTimer = null; }
+
+
+/* ---------- he is present, not a machine waiting for input ----------
+   he speaks first when he comes out of the chimney, and if the room goes quiet for a while
+   he says something himself to keep them with him. */
+let greeted = false, lastSpoke = Date.now(), nudges = 0;
+function greetOnce(){
+  if (greeted) return;
+  greeted = true;
+  setTimeout(function(){
+    if (busy || !camOn) return;
+    lastSpoke = Date.now();
+    ask("", true);
+  }, 1400);
+}
+setInterval(function(){
+  if (!greeted || busy || talking || !earsWanted || !camOn) return;
+  if (Date.now() - lastSpoke < 24000) return;
+  if (nudges >= 6) return;
+  nudges++;
+  lastSpoke = Date.now();
+  ask("", true);
+}, 4000);
 
 document.getElementById('look').onclick = function(e){
   e.stopPropagation();
