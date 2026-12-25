@@ -91,7 +91,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v8 cast</div>
+<div id="ver">v9 cast</div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -888,27 +888,42 @@ wake();
   window.addEventListener('orientationchange',resize);
   resize();
   window.__castFrames=0;
+  var lastDraw=0, lastSize=0, errs=0;
   function frame(){
-    resize();
-    var cw=cv.width, ch=cv.height;
-    ctx.globalAlpha=1;
-    ctx.fillStyle='#000';
-    ctx.fillRect(0,0,cw,ch);
-    for(var i=0;i<clips.length;i++){
-      var v=clips[i];
-      var cur=alpha.get(v), tg=target(v);
-      var next=cur+(tg-cur)*0.12;
-      if(Math.abs(next-tg)<0.01) next=tg;
-      alpha.set(v,next);
-      if(next<=0.004) continue;
-      var vw=v.videoWidth, vh=v.videoHeight;
-      if(!vw||!vh) continue;
-      var s=Math.min(cw/vw,ch/vh);
-      var w=vw*s, h=vh*s;
-      ctx.globalAlpha=next;
-      try{ ctx.drawImage(v,(cw-w)/2,(ch-h)/2,w,h); }catch(e){}
+    var now=performance.now();
+    /* measure the window twice a second, never every frame */
+    if(now-lastSize>500){ lastSize=now; resize(); }
+    /* the clips are 24 fps, so repainting 60 times a second only gives a cast
+       encoder three times the frames it can carry. cap it at the real rate. */
+    if(now-lastDraw<41){ requestAnimationFrame(frame); return; }
+    lastDraw=now;
+    try{
+      var cw=cv.width, ch=cv.height;
+      ctx.globalAlpha=1;
+      ctx.fillStyle='#000';
+      ctx.fillRect(0,0,cw,ch);
+      for(var i=0;i<clips.length;i++){
+        var v=clips[i];
+        var cur=alpha.get(v), tg=target(v);
+        var next=cur+(tg-cur)*0.12;
+        if(Math.abs(next-tg)<0.01) next=tg;
+        alpha.set(v,next);
+        if(next<=0.004) continue;
+        var vw=v.videoWidth, vh=v.videoHeight;
+        if(!vw||!vh) continue;
+        var s=Math.min(cw/vw,ch/vh);
+        var w=vw*s, h=vh*s;
+        ctx.globalAlpha=next;
+        ctx.drawImage(v,(cw-w)/2,(ch-h)/2,w,h);
+      }
+      ctx.globalAlpha=1;
+      errs=0;
+    }catch(e){
+      /* if painting ever fails, drop the canvas and let the plain clips show
+         rather than leaving a dead picture on screen */
+      errs++;
+      if(errs>8){ try{ cv.parentNode.removeChild(cv); }catch(e2){} return; }
     }
-    ctx.globalAlpha=1;
     window.__castFrames++;
     requestAnimationFrame(frame);
   }
