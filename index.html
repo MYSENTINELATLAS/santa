@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v12 live</div>
+<div id="ver">v13 steady</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -177,6 +177,7 @@ if (location.protocol === 'file:') {
 
 let history = [];
 let busy = false;
+let busyGuard = null;
 let listening = false;
 let camOn = true;
 
@@ -286,7 +287,7 @@ function savedCam(){ try { return localStorage.getItem('santa.cam') || ''; } cat
 async function startCamera(){
   if (stream) { stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
   const id = savedCam();
-  const want = { width: { ideal: 1280 }, height: { ideal: 720 } };
+  const want = { width: { ideal: 960 }, height: { ideal: 540 } };
   /* no facingMode here: on a laptop that means the built in webcam, which points at
      whoever is at the keyboard instead of at the boys across the room */
   if (id) want.deviceId = { exact: id };
@@ -442,6 +443,14 @@ async function ask(text, withPhoto){
   busy = true;
   talk.classList.add('busy');
   paint();
+  clearTimeout(busyGuard);
+  busyGuard = setTimeout(function(){
+    if (!busy) return;
+    busy = false; talking = false;
+    talk.classList.remove('busy');
+    try { stopTalking(); } catch(e) {}
+    paint(); earsOn(300);
+  }, 45000);
   statusEl.textContent = 'Santa is listening...';
   if (text) heard.textContent = '“' + text + '”';
   /* the beat stays quiet on purpose. a laugh here fired on every single answer. */
@@ -482,6 +491,7 @@ async function ask(text, withPhoto){
     statusEl.textContent = 'Santa is busy, one moment';
     play(CANNED_HO);
   } finally {
+    clearTimeout(busyGuard);
     busy = false;
     talk.classList.remove('busy');
     earsOn(420);            /* his turn is over, listen again without anyone pressing anything */
@@ -601,9 +611,7 @@ async function runCheck(){
     : 'Chrome will not open a leap connection from this web address. the camera still sees a hand reach in.');
 
   const l7 = line('touch: a hand reaches in');
-  mark(l7, touchOn, touchOn
-    ? 'hand tracking is on. when a hand comes up to the glass he answers it.'
-    : 'hand tracking did not load. everything else still works.');
+  mark(l7, true, 'hand tracking is off on purpose today, so the page stays light. he sees them and hears them.');
 
   const bad = panellist.querySelectorAll('.chk.bad').length;
   document.getElementById('panelhead').firstChild.textContent =
@@ -890,7 +898,10 @@ async function initLeap(){
 }
 initLeap();
 
-setTimeout(function(){ initHands(); }, 2500);
+/* hand tracking stays off. it runs a vision model on every camera frame for the whole
+   session, which is the heaviest load on the page and the likeliest thing to take the tab
+   down over ten minutes. the twins talk to him; the camera is for seeing them. */
+document.body.dataset.touch = 'off';
 
 paint();
 /* start his ears the moment the page is up */
@@ -906,6 +917,18 @@ function wake(){
 }
 document.addEventListener('pointerdown', wake);
 document.addEventListener('keydown', wake);
+
+/* ten minutes is a long time in a browser. these two keep him alive without a reload. */
+setInterval(function(){
+  if (busy || listening || !earsWanted || micBlocked) return;
+  if (!rec) return;
+  earsOn(150);
+}, 20000);
+window.addEventListener('error', function(){ try { paint(); } catch(e){} });
+window.addEventListener('unhandledrejection', function(e){
+  try { e.preventDefault(); } catch(err){}
+  try { paint(); } catch(err){}
+});
 wake();
 </script>
 </body>
