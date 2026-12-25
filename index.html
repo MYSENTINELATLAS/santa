@@ -88,7 +88,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v6 touch</div>
+<div id="ver">v7 leap</div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -549,6 +549,11 @@ async function runCheck(){
     mark(l6, false, 'Chrome would not start the audio. tap the screen once and check again.');
   }
 
+  const l8 = line('leap motion');
+  mark(l8, leapOn, leapOn
+    ? 'the leap is reading fingertips exactly, so a poke anywhere counts.'
+    : 'no leap service on this machine. the camera still sees a hand reach in.');
+
   const l7 = line('touch: a hand reaches in');
   mark(l7, touchOn, touchOn
     ? 'hand tracking is on. when a hand comes up to the glass he answers it.'
@@ -734,6 +739,7 @@ async function initHands(){
     function watch(ts){
       requestAnimationFrame(watch);
       if (!camOn || !cam.srcObject || cam.readyState < 2) return;
+      if (leapOn) return;              /* the leap is reading exact fingertips, so the camera stands down */
       if (ts - last < 110) return;
       last = ts;
       let res = null;
@@ -762,6 +768,58 @@ async function initHands(){
     document.body.dataset.touch = 'off';
   }
 }
+/* ---------- leap motion: exact fingertips, when the tracking service is running ---------- */
+let leapOn = false;
+function openLeap(){
+  return new Promise(function(resolve, reject){
+    let ws;
+    try { ws = new WebSocket('ws://localhost:6437/v7.json'); }
+    catch(e) { return reject(e); }
+    const bail = setTimeout(function(){ try { ws.close(); } catch(e) {} reject(new Error('no answer')); }, 3000);
+    ws.onopen = function(){
+      clearTimeout(bail);
+      try { ws.send(JSON.stringify({ focused: true, enableGestures: false, background: true })); } catch(e) {}
+      resolve(ws);
+    };
+    ws.onerror = function(){ clearTimeout(bail); reject(new Error('no service')); };
+  });
+}
+function leapFrame(ev){
+  let f;
+  try { f = JSON.parse(ev.data); } catch(e) { return; }
+  const hands = f.hands || [];
+  if (!hands.length) return;
+  let minZ = 9999;
+  for (let i = 0; i < hands.length; i++) {
+    const fingers = hands[i].fingers || [];
+    for (let j = 0; j < fingers.length; j++) {
+      const tip = fingers[j].tipPosition;
+      if (tip && tip[2] < minZ) minZ = tip[2];
+    }
+  }
+  if (minZ === 9999) return;
+  document.body.dataset.leapz = String(Math.round(minZ));
+  const now = Date.now();
+  /* millimetres, and +z points at the boys, so a small z is a hand right at the screen */
+  if (minZ < 120 && now - lastTouch > 6500 && !busy && !talking && voice.paused) {
+    lastTouch = now;
+    touchReact();
+  }
+}
+async function initLeap(){
+  try {
+    const ws = await openLeap();
+    leapOn = true;
+    document.body.dataset.leap = 'on';
+    ws.onmessage = leapFrame;
+    ws.onclose = function(){ leapOn = false; document.body.dataset.leap = 'off'; };
+  } catch(e) {
+    leapOn = false;
+    document.body.dataset.leap = 'off';
+  }
+}
+initLeap();
+
 setTimeout(function(){ initHands(); }, 2500);
 
 paint();
