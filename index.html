@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v27 one speaker</div>
+<div id="ver">v28 pickers</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -1185,10 +1185,15 @@ let hideT = null;
 function wake(){
   bottom.classList.remove('fade');
   clearTimeout(hideT);
-  hideT = setTimeout(function(){ if (!listening && !busy) bottom.classList.add('fade'); }, 12000);
+  hideT = setTimeout(function(){ if (!listening && !busy) bottom.classList.add('fade'); }, 30000);
 }
+/* the bar with the camera and speaker pickers fades out, and moving the mouse used to do
+   nothing, so it looked like the pickers were gone. any movement brings them back now. */
 document.addEventListener('pointerdown', wake);
 document.addEventListener('keydown', wake);
+document.addEventListener('pointermove', wake, { passive: true });
+document.addEventListener('mousemove', wake, { passive: true });
+document.addEventListener('touchstart', wake, { passive: true });
 
 /* ten minutes is a long time in a browser. these two keep him alive without a reload. */
 setInterval(function(){
