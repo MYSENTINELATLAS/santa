@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v36 quiet ears</div>
+<div id="ver">v37 camera</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -290,40 +290,76 @@ let stream = null;
 let primed = false;
 function savedCam(){ try { return localStorage.getItem('santa.cam') || ''; } catch(e) { return ''; } }
 
+/* the Tongveo names itself, so the page can find it without anyone picking it */
+function autoCam(devs){
+  const ptz = /tongveo|ptz|conference|4k|usb/i;
+  const builtin = /integrated|built-?in|facetime|hd webcam|ir camera|windows hello|front/i;
+  const cams = devs.filter(function(d){ return d.kind === 'videoinput' && d.deviceId && d.deviceId !== 'default'; });
+  for (let i = 0; i < cams.length; i++) {
+    if (ptz.test(cams[i].label || '')) return cams[i].deviceId;
+  }
+  for (let i = 0; i < cams.length; i++) {
+    if (!builtin.test(cams[i].label || '')) return cams[i].deviceId;
+  }
+  return '';
+}
+
 async function startCamera(){
   if (stream) { stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
-  const id = savedCam();
-  const want = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 } };
-  /* no facingMode here: on a laptop that means the built in webcam, which points at
-     whoever is at the keyboard instead of at the boys across the room */
-  if (id) want.deviceId = { exact: id };
-  try {
-    stream = await navigator.mediaDevices.getUserMedia({ video: want, audio: false });
-  } catch(e) {
-    try { stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: false }); }
-    catch(e2) {
-      camOn = false;
-      document.getElementById('camtoggle').textContent = 'camera off';
-      cam.classList.add('off');
-      statusEl.textContent = 'no camera yet, Santa can still hear you';
-      return;
-    }
+  let id = savedCam();
+  if (!id) {
+    try {
+      const found = autoCam(await navigator.mediaDevices.enumerateDevices());
+      if (found) { id = found; try { localStorage.setItem('santa.cam', found); } catch(e) {} }
+    } catch(e) {}
+  }
+  /* NO HARD LIMITS. The old request capped frameRate at 20, and a cap is a demand: a
+     camera that only offers 30 refused outright, the page then asked for any camera at
+     all and quietly took the laptop webcam instead of the Tongveo. That is why the
+     Tongveo never showed. Every attempt below keeps the chosen camera, and none of them
+     can be refused for asking for a size or a speed the camera does not offer. */
+  const tries = [];
+  if (id) {
+    tries.push({ deviceId: { exact: id }, width: { ideal: 1280 }, height: { ideal: 720 } });
+    tries.push({ deviceId: { exact: id }, width: { ideal: 640 }, height: { ideal: 480 } });
+    tries.push({ deviceId: { exact: id } });
+  }
+  tries.push({ width: { ideal: 1280 }, height: { ideal: 720 } });
+  tries.push({ width: { ideal: 640 }, height: { ideal: 480 } });
+  tries.push({});
+  let lastErr = null;
+  for (let i = 0; i < tries.length; i++) {
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: tries[i], audio: false });
+      lastErr = null;
+      break;
+    } catch(e) { lastErr = e; }
+  }
+  if (!stream) {
+    camOn = false;
+    document.getElementById('camtoggle').textContent = 'camera off';
+    cam.classList.add('off');
+    statusEl.textContent = 'the camera would not open: ' + ((lastErr && lastErr.name) || 'unknown') +
+      '. Windows privacy or another program is holding it.';
+    return;
   }
   cam.srcObject = stream;
   camOn = true;
   document.getElementById('camtoggle').textContent = 'camera on';
   cam.classList.remove('off');
-  /* nobody has picked a camera yet: take a real external camera over the laptop's own
-     webcam, because the built in one cannot see the boys at all */
-  if (!id) { preferExternalCamera(); }
   const tr = stream.getVideoTracks && stream.getVideoTracks()[0];
   if (tr) {
+    /* whatever camera actually opened is now the saved one, so a stale id heals itself */
+    try {
+      const st = tr.getSettings ? tr.getSettings() : {};
+      if (st.deviceId && st.deviceId !== id) { try { localStorage.setItem('santa.cam', st.deviceId); } catch(e) {} }
+    } catch(e) {}
     const lb = (tr.label || '').replace(/\s+/g,' ').trim();
-    if (lb) {
-      const said = 'Santa is looking through: ' + lb;
-      statusEl.textContent = said;
-      setTimeout(function(){ if (statusEl.textContent === said) statusEl.textContent = 'Santa can hear you. just talk.'; }, 6000);
-    }
+    const st = tr.getSettings ? tr.getSettings() : {};
+    const said = 'Santa is looking through: ' + (lb || 'a camera') +
+      (st.width ? ' at ' + st.width + 'x' + st.height : '');
+    statusEl.textContent = said;
+    setTimeout(function(){ if (statusEl.textContent === said) statusEl.textContent = 'Santa can hear you. just talk.'; }, 8000);
   }
   if (!primed) { primed = true; primeAudio(); } else { listDevices(); }
 }
@@ -729,8 +765,16 @@ async function runCheck(){
   try {
     if (!stream) await startCamera();
     const tr = stream && stream.getVideoTracks()[0];
-    if (tr) mark(l3, true, (tr.label || 'camera') + ' at ' + (tr.getSettings().width || '?') + 'x' + (tr.getSettings().height || '?'));
-    else mark(l3, false, 'no camera. Santa can still hear them.');
+    if (tr) {
+      const st = tr.getSettings ? tr.getSettings() : {};
+      const lb = (tr.label || 'camera').replace(/\s+/g,' ').trim();
+      const builtin = /integrated|built-?in|facetime|hd webcam|ir camera|windows hello|front/i.test(lb);
+      mark(l3, !builtin, lb + ' at ' + (st.width || '?') + 'x' + (st.height || '?') +
+        (st.frameRate ? ', ' + Math.round(st.frameRate) + ' frames a second' : '') +
+        (builtin ? '. THIS IS THE LAPTOP WEBCAM, not the Tongveo. the Tongveo is not being offered to Chrome.' : ''));
+    } else {
+      mark(l3, false, 'no camera is open. Santa can still hear them.');
+    }
   } catch(e) { mark(l3, false, 'blocked. allow the camera in Chrome.'); }
 
   const l4 = line('microphone');
