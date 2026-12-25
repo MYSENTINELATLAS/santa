@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v15 instant</div>
+<div id="ver">v16 faces</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -436,7 +436,12 @@ function frame(){
   if (!camOn || !cam.videoWidth) return null;
   try {
     const g = grab.getContext('2d');
-    g.drawImage(cam, 0, 0, grab.width, grab.height);
+    /* send him the middle of the frame, not the whole room. a 1.4x centre crop makes the
+       boys' faces the subject and pushes the television behind them out to the edges. */
+    const sw = cam.videoWidth, sh = cam.videoHeight;
+    const cw = Math.max(1, Math.round(sw * 0.72)), ch = Math.max(1, Math.round(sh * 0.72));
+    const sx = Math.round((sw - cw) / 2), sy = Math.round((sh - ch) / 2);
+    g.drawImage(cam, sx, sy, cw, ch, 0, 0, grab.width, grab.height);
     return grab.toDataURL('image/jpeg', 0.72);
   } catch(e) { return null; }
 }
