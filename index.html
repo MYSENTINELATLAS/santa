@@ -88,7 +88,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v5 moves</div>
+<div id="ver">v6 touch</div>
 <div id="fliptoast"></div>
 <div id="bottom">
   <div id="status">Santa can hear you. just talk.</div>
@@ -468,7 +468,7 @@ async function runCheck(){
   const t0 = Date.now();
 
   const l0 = line('this page');
-  mark(l0, true, 'hands-free build v4. his ears open on their own and no button is needed.');
+  mark(l0, true, 'hands-free build v5. his ears open on their own, and he can see a hand.');
 
   const l0b = line('his voice starts with no tap');
   try {
@@ -548,6 +548,11 @@ async function runCheck(){
   } catch(e) {
     mark(l6, false, 'Chrome would not start the audio. tap the screen once and check again.');
   }
+
+  const l7 = line('touch: a hand reaches in');
+  mark(l7, touchOn, touchOn
+    ? 'hand tracking is on. when a hand comes up to the glass he answers it.'
+    : 'hand tracking did not load. everything else still works.');
 
   const bad = panellist.querySelectorAll('.chk.bad').length;
   document.getElementById('panelhead').firstChild.textContent =
@@ -683,6 +688,76 @@ function paint(){
   talk.classList.toggle('live', listening);
   talk.textContent = earsWanted ? (listening ? '\u25cf Santa can hear you' : '\u25cf Ears on') : '\ud83d\udd07 Ears off';
 }
+
+/* ---------- touch: he can see a hand reach in and he answers it ---------- */
+const TOUCH = ["audio/touch1.mp3","audio/touch2.mp3","audio/touch3.mp3",
+               "audio/touch4.mp3","audio/touch5.mp3","audio/touch6.mp3"];
+let touchOn = false, lastTouch = 0, touchDeck = [];
+function nextTouch(){
+  if (!touchDeck.length) {
+    touchDeck = TOUCH.slice();
+    for (let i = touchDeck.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = touchDeck[i]; touchDeck[i] = touchDeck[j]; touchDeck[j] = t;
+    }
+  }
+  return touchDeck.pop();
+}
+function touchReact(){
+  const src = nextTouch();
+  startTalking();
+  play(src).then(function(){ stopTalking(); });
+  statusEl.textContent = '';
+}
+async function initHands(){
+  try {
+    const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
+    const files = await vision.FilesetResolver.forVisionTasks(
+      'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
+    const hands = await vision.HandLandmarker.createFromOptions(files, {
+      baseOptions: {
+        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
+        delegate: 'GPU'
+      },
+      runningMode: 'VIDEO',
+      numHands: 1,
+      minHandDetectionConfidence: 0.5,
+      minHandPresenceConfidence: 0.5,
+      minTrackingConfidence: 0.5
+    });
+    touchOn = true;
+    let last = 0;
+    function watch(ts){
+      requestAnimationFrame(watch);
+      if (!camOn || !cam.srcObject || cam.readyState < 2) return;
+      if (ts - last < 110) return;
+      last = ts;
+      let res = null;
+      try { res = hands.detectForVideo(cam, ts); } catch(e) { return; }
+      const lm = res && res.landmarks && res.landmarks[0];
+      if (!lm) return;
+      let minY = 1, maxY = 0, minX = 1, maxX = 0;
+      for (let i = 0; i < lm.length; i++) {
+        const p = lm[i];
+        if (p.y < minY) minY = p.y;
+        if (p.y > maxY) maxY = p.y;
+        if (p.x < minX) minX = p.x;
+        if (p.x > maxX) maxX = p.x;
+      }
+      /* a hand big in the frame is a hand up at the glass */
+      const size = Math.max(maxY - minY, maxX - minX);
+      const now = Date.now();
+      if (size > 0.42 && now - lastTouch > 6500 && !busy && !talking && voice.paused) {
+        lastTouch = now;
+        touchReact();
+      }
+    }
+    requestAnimationFrame(watch);
+  } catch(e) {
+    touchOn = false;
+  }
+}
+setTimeout(function(){ initHands(); }, 2500);
 
 paint();
 /* start his ears the moment the page is up */
