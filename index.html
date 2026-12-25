@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v25 instant</div>
+<div id="ver">v26 hello</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -863,14 +863,58 @@ function cancelBeat(){
 let greeted = false, lastSpoke = Date.now(), nudges = 0;
 try { preloadBeats(); } catch(e) {}
 setTimeout(function(){ try { preloadBank(); } catch(e) {} }, 2500);
+try { preloadHellos(); } catch(e) {}
+
+/* ---------- he says hello the second he is standing there ----------
+   the first thing they hear is his own recorded voice, not a wait. */
+const HELLOS = [
+  {f:"audio/hello/hello1.mp3", t:"Ho ho ho! Nikki! Leo! It's me, Santa Claus! Merry Christmas, boys!"},
+  {f:"audio/hello/hello2.mp3", t:"Ho ho ho! Well, hello there, Nikki and Leo! I was hoping I'd see you two!"},
+  {f:"audio/hello/hello3.mp3", t:"Ho ho ho! Look who's here! Nikki and Leo! Come say hello to Santa!"},
+  {f:"audio/hello/hello4.mp3", t:"Ho ho ho! Merry Christmas, Nikki and Leo! I've been waiting all morning for you two!"},
+  {f:"audio/hello/hello5.mp3", t:"Ho ho ho! Nikki! Leo! Oh, I'm so happy to see you boys!"},
+  {f:"audio/hello/hello6.mp3", t:"Ho ho ho! Hello, hello! Nikki and Leo! Did you leave those cookies out for me?"}
+];
+let hellosReady = false;
+function preloadHellos(){
+  if (hellosReady) return; hellosReady = true;
+  for (let i = 0; i < HELLOS.length; i++) {
+    const a = new Audio(); a.preload = 'auto'; a.src = HELLOS[i].f;
+    try { a.load(); } catch(e) {}
+    HELLOS[i].el = a;
+  }
+}
+async function sayHello(){
+  const h = HELLOS[Math.floor(Math.random() * HELLOS.length)];
+  busy = true; talking = false;
+  talk.classList.add('busy'); paint();
+  history.push({ role: "assistant", content: h.t });
+  if (history.length > 10) history = history.slice(-10);
+  startTalking();
+  let started = false;
+  try {
+    const src = h.el ? h.el.src : h.f;
+    const guard = setTimeout(function(){ if (!started) { try { stopTalking(); } catch(e) {} } }, 3000);
+    started = true;
+    await play(src);
+    clearTimeout(guard);
+  } catch(e) {}
+  try { stopTalking(); } catch(e) {}
+  busy = false;
+  talk.classList.remove('busy');
+  paint(); earsOn(300);
+  lastSpoke = Date.now();
+}
+
 function greetOnce(){
   if (greeted) return;
   greeted = true;
   setTimeout(function(){
     if (busy || !camOn) return;
     lastSpoke = Date.now();
-    ask("", true);
-  }, 1400);
+    /* recorded hello, so his first words land immediately */
+    sayHello().catch(function(){ try { ask("", true); } catch(e) {} });
+  }, 900);
 }
 setInterval(function(){
   if (!greeted || busy || talking || !earsWanted || !camOn) return;
