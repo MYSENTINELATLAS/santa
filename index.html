@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v23 talk</div>
+<div id="ver">v24 instant</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -524,6 +524,22 @@ async function ask(text, withPhoto){
     const body = { message: text || "", history: history };
     if (withPhoto) { const f = frame(); if (f) body.image = f; }
     const song = findSong(text);
+    /* known question: answer immediately, no round trip at all */
+    const known = song ? null : findBank(text);
+    if (known) {
+      awaitingAnswer = false;
+      try { if (beatEl && !beatEl.paused) beatEl.pause(); } catch(e) {}
+      history.push({ role: "user", content: text || "" });
+      history.push({ role: "assistant", content: known.text });
+      if (history.length > 10) history = history.slice(-10);
+      statusEl.textContent = 'Santa can see you';
+      const clip = bankAudio[known.id];
+      const src = clip ? clip.src : ('audio/answers/' + known.id + '.mp3');
+      startTalking();
+      await play(src);
+      stopTalking();
+      return;
+    }
     if (song) body.hint = "They asked you to sing " + song.name + ". Say one short happy line like \"You want " + song.name + "? Here we go!\" and nothing else. Do not sing any of the words yourself.";
     const ctl = new AbortController();
     const to = setTimeout(function(){ ctl.abort(); }, 25000);
@@ -751,6 +767,43 @@ function play(src){
    writing and speaking a real answer takes a few seconds. a person does not stand there
    silent, so he gives one short natural reaction in his own voice straight away. if the
    answer ever came back quickly the reaction is simply cancelled and never plays. */
+const BANK = [{"id": "hi-santa", "keys": ["hi santa", "hello santa", "hey santa", "hi", "hello"], "text": "Well hello there! I'm so happy to see you. Have you been a good helper today?"}, {"id": "truck", "keys": ["truck", "car", "toy", "present", "gift", "want for christmas", "bring me"], "text": "Ohh, I love hearing what you want! I'll do my very best. Can you tell me what color it is?"}, {"id": "reindeer", "keys": ["reindeer", "rudolph", "where are your reindeer"], "text": "My reindeer are resting up outside! Rudolph's nose is still glowing. Do you like Rudolph?"}, {"id": "cookies", "keys": ["cookie", "cookies", "milk", "did you eat"], "text": "Oh, those cookies were delicious! Thank you for leaving them out. Did you help make them?"}, {"id": "love-you", "keys": ["i love you", "love you santa", "i like you"], "text": "Well, I love you too, sweetheart! That makes my whole day. Are you having a merry Christmas?"}, {"id": "are-you-real", "keys": ["are you real", "is santa real", "really santa"], "text": "Of course I'm real! I'm standing right here talking to you. Can you see my big red hat?"}, {"id": "fly", "keys": ["how do reindeer fly", "reindeer fly", "how do you fly"], "text": "Oh, that's Christmas magic! A little sparkle and up they go. Would you like to fly with me?"}, {"id": "color", "keys": ["favorite color", "what color do you like"], "text": "My favorite color is red, of course! Just like my suit. What's your favorite color?"}, {"id": "cold", "keys": ["is it cold", "north pole cold", "snowing"], "text": "It's very cold at the North Pole! That's why I wear this big warm coat. Do you like the snow?"}, {"id": "merry-christmas", "keys": ["merry christmas", "happy christmas"], "text": "Merry Christmas to you too! This is my favorite day of the whole year. Did you open your presents?"}, {"id": "im-big", "keys": ["i'm three", "i am three", "i'm four", "i am four", "i'm big", "i am big", "i'm five"], "text": "You're getting so big! I can tell just by looking at you. What's your favorite thing to play?"}, {"id": "brother", "keys": ["my brother", "my sister", "do you know my brother"], "text": "I know all about your family! They love you very much. Is your brother being good today?"}, {"id": "thank-you", "keys": ["thank you santa", "thanks santa", "thank you"], "text": "You're so welcome, little one! Thank you for being such a sweetheart. What else should we talk about?"}, {"id": "sack", "keys": ["your bag", "your sack", "what's in your bag", "what is in your sack"], "text": "My sack is full of surprises! I can't peek inside just yet. What would you like to find in it?"}, {"id": "dog", "keys": ["do you have a dog", "do you have a cat", "your dog", "your cat"], "text": "I have reindeer, and they're better than any puppy! They pull my sleigh all night. Do you have a pet?"}, {"id": "chimney", "keys": ["how did you get here", "down the chimney", "the chimney"], "text": "I came right down the chimney, just like always! A little soot never bothered me. Did I make a mess?"}, {"id": "hungry", "keys": ["are you hungry", "want something to eat", "eat something"], "text": "Oh, I'm always a little hungry! A cookie and a cold glass of milk would be perfect. What did you make?"}, {"id": "lap", "keys": ["sit on your lap", "can i sit", "hold me"], "text": "You can come right over here and sit with me! I've got plenty of room. Are you warm enough?"}, {"id": "reindeer-eat", "keys": ["what do reindeer eat", "reindeer eat"], "text": "My reindeer love oats and carrots! They eat a big breakfast before the long night. Do you like carrots?"}, {"id": "live", "keys": ["where do you live", "where are you from"], "text": "I live way up at the North Pole with all my elves! It's white and snowy everywhere. Would you like to visit?"}, {"id": "good", "keys": ["i was good", "i've been good", "i am good", "i'm good"], "text": "I knew it! I could tell you've been good. Keep being kind and helpful. What did you do that was good?"}, {"id": "your-name", "keys": ["what's your name", "what is your name", "who are you"], "text": "I'm Santa Claus! And you already know that, don't you? What's your name, little one?"}, {"id": "bye", "keys": ["bye santa", "goodbye santa", "bye bye", "goodbye"], "text": "Goodbye for now, sweetheart! Be good and have the merriest Christmas. I'll see you next year!"}, {"id": "hohoho", "keys": ["say ho ho ho", "do the ho ho ho", "ho ho ho"], "text": "Ho ho ho! There it is, just for you. Now you try it with me. Can you laugh like that?"}, {"id": "want-christmas", "keys": ["what do you want for christmas", "what do you want"], "text": "I already have everything I want, because I'm here with you! That's the best present. What makes you happy?"}, {"id": "tired", "keys": ["are you tired", "are you sleepy", "long night"], "text": "A little sleepy, but I'm too happy to rest! Christmas only comes once a year. Are you sleepy too?"}, {"id": "elves", "keys": ["elves", "your elves", "the elves"], "text": "My elves are back home working hard, and they say hello! They love making toys for good children. Do you like toys?"}, {"id": "snowman", "keys": ["snowman", "frosty", "build a snowman"], "text": "Oh, I love snowmen! I know a very jolly one made of snow. Have you built a snowman this year?"}, {"id": "school", "keys": ["school", "i go to school", "teacher"], "text": "School is wonderful! Learning new things is the best gift of all. What did you learn this week?"}];
+
+/* ---------- he already knows the answer ----------
+   the voice takes a few seconds to make, so the things children actually say to Santa are
+   recorded ahead of time and play the instant they finish the sentence. anything not in
+   here goes to the live brain exactly as before. */
+let bankAudio = {}, bankReady = false;
+function bankNorm(t){
+  return ' ' + String(t || '').toLowerCase().replace(/[^a-z0-9' ]+/g, ' ').replace(/\s+/g, ' ').trim() + ' ';
+}
+function findBank(t){
+  const n = bankNorm(t);
+  if (!n || n.length < 4) return null;
+  /* a name being introduced, or a request for a song, must go to the live brain */
+  if (/\bthis is\b|\bmeet\b|\bher name\b|\bhis name\b/.test(n)) return null;
+  let best = null, bestLen = 0;
+  for (let i = 0; i < BANK.length; i++) {
+    const e = BANK[i];
+    for (let k = 0; k < e.keys.length; k++) {
+      const key = e.keys[k];
+      if (key.length > bestLen && n.indexOf(' ' + key + ' ') >= 0) { best = e; bestLen = key.length; }
+    }
+  }
+  return best;
+}
+function preloadBank(){
+  if (bankReady) return;
+  bankReady = true;
+  for (let i = 0; i < BANK.length; i++) {
+    const a = new Audio();
+    a.preload = 'auto';
+    a.src = 'audio/answers/' + BANK[i].id + '.mp3';
+    try { a.load(); } catch(e) {}
+    bankAudio[BANK[i].id] = a;
+  }
+}
+
 const BEATS = ["audio/beat1.mp3","audio/beat2.mp3","audio/beat3.mp3","audio/beat4.mp3","audio/beat5.mp3"];
 let beatDeck = [], beatEl = null, beatTimer = null, beatCount = 0, awaitingAnswer = false;
 const beatPool = {};
@@ -806,6 +859,7 @@ function cancelBeat(){
    he says something himself to keep them with him. */
 let greeted = false, lastSpoke = Date.now(), nudges = 0;
 try { preloadBeats(); } catch(e) {}
+setTimeout(function(){ try { preloadBank(); } catch(e) {} }, 2500);
 function greetOnce(){
   if (greeted) return;
   greeted = true;
