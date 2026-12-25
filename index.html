@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v35 one voice</div>
+<div id="ver">v36 quiet ears</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -858,6 +858,10 @@ function hush(keep){
 }
 async function play(src){
   hush(voice);
+  /* the puck cancels its own echo, and while its microphone is live it pulls its speaker
+     down. that is what makes his voice pump and cut. his ears close for the length of
+     every sound and open again when it ends. */
+  try { if (listening) stopListening(); } catch(e) {}
   if (spkLive && voice.sinkId !== spkLive) {
     try { await voice.setSinkId(spkLive); } catch(e) {}
   }
@@ -866,7 +870,10 @@ async function play(src){
     voice.pause();
     voice.src = src;
     voice.currentTime = 0;
-    const done = function(){ resolve(); };
+    const done = function(){
+      resolve();
+      if (earsWanted && !micBlocked) earsOn(500);
+    };
     voice.onended = done;
     voice.onerror = done;
     note(src, voice.sinkId || 'default');
@@ -946,6 +953,7 @@ function nextBeat(){
 function sayBeat(){
   if (!awaitingAnswer) return;
   hush(beatEl);
+  try { if (listening) stopListening(); } catch(e) {}
   try {
     const src = nextBeat();
     beatEl = beatPool[src] || new Audio(src);
