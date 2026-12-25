@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v19 songs</div>
+<div id="ver">v20 all songs</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -453,23 +453,46 @@ function frame(){
    asked for a carol, he says one happy line in his own voice and then the real song plays.
    the words come from the recording, so they are always the right words. */
 const SONGS = [
-  { file: 'audio/songs/jingle-bells.mp3', name: 'Jingle Bells',             keys: ['jingle bell'] },
-  { file: 'audio/songs/frosty.mp3',       name: 'Frosty the Snowman',       keys: ['frosty'] },
-  { file: 'audio/songs/we-wish.mp3',      name: 'We Wish You a Merry Christmas', keys: ['we wish you'] },
-  { file: 'audio/songs/deck-the-halls.mp3', name: 'Deck the Halls',         keys: ['deck the hall', 'fa la la'] },
-  { file: 'audio/songs/santa-coming.mp3', name: 'Santa Claus Is Coming to Town', keys: ['coming to town'] },
-  { file: 'audio/songs/silent-night.mp3', name: 'Silent Night',             keys: ['silent night'] }
+  { file: 'audio/songs/jingle-bells.mp3',            name: 'Jingle Bells',                  keys: ['jingle bell'] },
+  { file: 'audio/songs/frosty.mp3',                  name: 'Frosty the Snowman',            keys: ['frosty'] },
+  { file: 'audio/songs/we-wish.mp3',                 name: 'We Wish You a Merry Christmas', keys: ['we wish you'] },
+  { file: 'audio/songs/deck-the-halls.mp3',          name: 'Deck the Halls',                keys: ['deck the hall', 'fa la la'] },
+  { file: 'audio/songs/santa-coming.mp3',            name: 'Santa Claus Is Coming to Town', keys: ['coming to town'] },
+  { file: 'audio/songs/silent-night.mp3',            name: 'Silent Night',                  keys: ['silent night'] },
+  { file: 'audio/songs/joy-to-the-world.mp3',        name: 'Joy to the World',              keys: ['joy to the world'] },
+  { file: 'audio/songs/o-come-all-ye-faithful.mp3',  name: 'O Come All Ye Faithful',        keys: ['come all ye', 'faithful'] },
+  { file: 'audio/songs/away-in-a-manger.mp3',        name: 'Away in a Manger',              keys: ['away in a manger', 'manger'] },
+  { file: 'audio/songs/first-noel.mp3',              name: 'The First Noel',                keys: ['first noel', 'noel'] },
+  { file: 'audio/songs/hark-the-herald.mp3',         name: 'Hark the Herald Angels Sing',   keys: ['hark the herald', 'hark'] },
+  { file: 'audio/songs/o-christmas-tree.mp3',        name: 'O Christmas Tree',              keys: ['christmas tree'] },
+  { file: 'audio/songs/twelve-days.mp3',             name: 'The Twelve Days of Christmas',  keys: ['twelve days', '12 days', 'partridge'] },
+  { file: 'audio/songs/jolly-old-saint-nicholas.mp3',name: 'Jolly Old Saint Nicholas',      keys: ['saint nicholas', 'st nicholas', 'jolly old'] },
+  { file: 'audio/songs/up-on-the-housetop.mp3',      name: 'Up on the Housetop',            keys: ['housetop', 'house top'] },
+  { file: 'audio/songs/here-comes-santa-claus.mp3',  name: 'Here Comes Santa Claus',        keys: ['here comes santa'] },
+  { file: 'audio/songs/winter-wonderland.mp3',       name: 'Winter Wonderland',             keys: ['winter wonderland'] },
+  { file: 'audio/songs/let-it-snow.mp3',             name: 'Let It Snow',                   keys: ['let it snow'] },
+  { file: 'audio/songs/little-drummer-boy.mp3',      name: 'Little Drummer Boy',            keys: ['drummer boy', 'rum pum'] },
+  { file: 'audio/songs/silver-bells.mp3',            name: 'Silver Bells',                  keys: ['silver bell'] },
+  { file: 'audio/songs/o-holy-night.mp3',            name: 'O Holy Night',                  keys: ['holy night'] },
+  { file: 'audio/songs/ding-dong-merrily.mp3',       name: 'Ding Dong Merrily on High',     keys: ['ding dong'] }
 ];
 function findSong(text){
   const t = String(text || '').toLowerCase();
-  if (t.indexOf('sing') < 0 && t.indexOf('song') < 0 && t.indexOf('carol') < 0) return null;
+  const asking = ['sing','song','carol','tune','music','xmas song','christmas song'];
+  let wants = false;
+  for (let i = 0; i < asking.length; i++) { if (t.indexOf(asking[i]) >= 0) { wants = true; break; } }
+  if (!wants) return null;
   for (let i = 0; i < SONGS.length; i++) {
     for (let k = 0; k < SONGS[i].keys.length; k++) {
       if (t.indexOf(SONGS[i].keys[k]) >= 0) return SONGS[i];
     }
   }
-  return null;
+  /* asked for a song without naming one: pick a carol he has not sung yet today */
+  const left = SONGS.filter(function(x){ return sungToday.indexOf(x.file) < 0; });
+  const pool = left.length ? left : SONGS;
+  return pool[Math.floor(Math.random() * pool.length)];
 }
+let sungToday = [];
 
 async function ask(text, withPhoto){
   if (busy) return;
@@ -525,6 +548,7 @@ async function ask(text, withPhoto){
     }
     if (song) {
       statusEl.textContent = 'Santa is singing ' + song.name;
+      if (sungToday.indexOf(song.file) < 0) sungToday.push(song.file);
       try {
         startTalking();
         await play(song.file);
