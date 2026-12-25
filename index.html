@@ -770,10 +770,10 @@ async function initHands(){
 }
 /* ---------- leap motion: exact fingertips, when the tracking service is running ---------- */
 let leapOn = false;
-function openLeap(){
+function openLeapAt(url){
   return new Promise(function(resolve, reject){
     let ws;
-    try { ws = new WebSocket('ws://localhost:6437/v7.json'); }
+    try { ws = new WebSocket(url); }
     catch(e) { return reject(e); }
     const bail = setTimeout(function(){ try { ws.close(); } catch(e) {} reject(new Error('no answer')); }, 3000);
     ws.onopen = function(){
@@ -783,6 +783,15 @@ function openLeap(){
     };
     ws.onerror = function(){ clearTimeout(bail); reject(new Error('no service')); };
   });
+}
+/* the tracking service answers on loopback. try the plain address first, then the name. */
+async function openLeap(){
+  const tries = ['ws://127.0.0.1:6437/v7.json', 'ws://localhost:6437/v7.json'];
+  let last = null;
+  for (let i = 0; i < tries.length; i++) {
+    try { return await openLeapAt(tries[i]); } catch(e) { last = e; }
+  }
+  throw last || new Error('no service');
 }
 function leapFrame(ev){
   let f;
