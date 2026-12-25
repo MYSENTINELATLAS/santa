@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v43 steady</div>
+<div id="ver">v44 loud</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -1030,6 +1030,9 @@ function hush(keep){
   try { for (let i = 0; i < HELLOS.length; i++) { const e = HELLOS[i].el; if (e && e !== keep) e.pause(); } } catch(e) {}
   try { for (const k in bankAudio) { const e = bankAudio[k]; if (e && e !== keep) e.pause(); } } catch(e) {}
 }
+const AUDIO_V = 'a44';
+function AV(src){ return src + (src.indexOf('?') >= 0 ? '&' : '?') + AUDIO_V; }
+
 async function play(src){
   hush(voice);
   /* the puck cancels its own echo, and while its microphone is live it pulls its speaker
@@ -1042,7 +1045,7 @@ async function play(src){
   return new Promise(function(resolve){
     window.__played = true;
     voice.pause();
-    voice.src = src;
+    voice.src = AV(src);
     voice.currentTime = 0;
     const done = function(){
       resolve();
@@ -1095,7 +1098,7 @@ function preloadBank(){
   for (let i = 0; i < BANK.length; i++) {
     const a = new Audio();
     a.preload = 'auto';
-    a.src = 'audio/answers/' + BANK[i].id + '.mp3';
+    a.src = AV('audio/answers/' + BANK[i].id + '.mp3');
     try { a.load(); } catch(e) {}
     bankAudio[BANK[i].id] = a;
   }
@@ -1109,7 +1112,7 @@ function preloadBeats(){
     if (beatPool[BEATS[i]]) continue;
     const a = new Audio();
     a.preload = 'auto';
-    a.src = BEATS[i];
+    a.src = AV(BEATS[i]);
     try { a.load(); } catch(e) {}
     beatPool[BEATS[i]] = a;
   }
@@ -1130,7 +1133,7 @@ function sayBeat(){
   try { if (listening) stopListening(); } catch(e) {}
   try {
     const src = nextBeat();
-    beatEl = beatPool[src] || new Audio(src);
+    beatEl = beatPool[src] || new Audio(AV(src));
     try { beatEl.pause(); } catch(e) {}
     beatEl.currentTime = 0;
     startTalking();
@@ -1176,7 +1179,7 @@ let hellosReady = false;
 function preloadHellos(){
   if (hellosReady) return; hellosReady = true;
   for (let i = 0; i < HELLOS.length; i++) {
-    const a = new Audio(); a.preload = 'auto'; a.src = HELLOS[i].f;
+    const a = new Audio(); a.preload = 'auto'; a.src = AV(HELLOS[i].f);
     try { a.load(); } catch(e) {}
     HELLOS[i].el = a;
   }
