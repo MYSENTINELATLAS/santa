@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v28 pickers</div>
+<div id="ver">v29 locked</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -397,21 +397,66 @@ function sink(el, id){
 }
 function savedSpk(){ try { return localStorage.getItem('santa.spk') || ''; } catch(e) { return ''; } }
 
-/* every clip he plays must come out of the SAME speaker. the live answer, the recorded
-   answers, the hellos, the songs and the little reactions all go through this. */
-function sinkAll(){
-  const id = savedSpk();
-  try { sink(voice, id); } catch(e) {}
-  try { for (const k in beatPool) sink(beatPool[k], id); } catch(e) {}
-  try { for (let i = 0; i < HELLOS.length; i++) if (HELLOS[i].el) sink(HELLOS[i].el, id); } catch(e) {}
-  try { for (const k in bankAudio) sink(bankAudio[k], id); } catch(e) {}
+/* EVERY sound he makes has to leave through the SAME speaker. The live answer, the
+   recorded answers, the hellos, the songs and the little reactions are separate audio
+   objects, and an element whose setSinkId is refused silently plays on the Windows
+   default instead. That is exactly what made him jump from the speaker to the laptop
+   in the middle of a conversation. So: validate the saved device against the real list,
+   apply it to every object, and if it cannot be applied anywhere fall back to the
+   system default EVERYWHERE rather than splitting. */
+let spkLive = '';
+function allAudioEls(){
+  const out = [voice];
+  try { for (const k in beatPool) out.push(beatPool[k]); } catch(e) {}
+  try { for (let i = 0; i < HELLOS.length; i++) if (HELLOS[i].el) out.push(HELLOS[i].el); } catch(e) {}
+  try { for (const k in bankAudio) out.push(bankAudio[k]); } catch(e) {}
+  return out;
+}
+async function lockSpeaker(){
+  let want = savedSpk();
+  let outs = [];
+  try {
+    const devs = await navigator.mediaDevices.enumerateDevices();
+    outs = devs.filter(function(d){ return d.kind === 'audiooutput'; }).map(function(d){ return d.deviceId; });
+  } catch(e) {}
+  /* a saved id that no longer exists (unplugged, or saved before permission) makes
+     setSinkId refuse, and the refused element falls back to the default on its own */
+  if (want && outs.length && outs.indexOf(want) < 0) {
+    want = '';
+    try { localStorage.setItem('santa.spk', ''); } catch(e) {}
+  }
+  if (typeof voice.setSinkId !== 'function') { spkLive = ''; return ''; }
+  let ok = true;
+  try { await voice.setSinkId(want || ''); } catch(e) { ok = false; }
+  if (!ok) {
+    want = '';
+    try { await voice.setSinkId(''); } catch(e) {}
+    try { localStorage.setItem('santa.spk', ''); } catch(e) {}
+  }
+  spkLive = want;
+  const els = allAudioEls();
+  for (let i = 0; i < els.length; i++) {
+    try { await els[i].setSinkId(want || ''); } catch(e) {}
+  }
+  if (ctx) { try { await ctx.setSinkId(want || ''); } catch(e) {} }
+  try {
+    const sel = document.getElementById('pickspk');
+    if (sel && sel.value !== want) sel.value = want;
+  } catch(e) {}
+  return spkLive;
+}
+function spkName(){
+  try {
+    const sel = document.getElementById('pickspk');
+    if (sel) for (let i = 0; i < sel.options.length; i++) if (sel.options[i].value === spkLive) return sel.options[i].textContent;
+  } catch(e) {}
+  return 'the system default speaker';
 }
 
 document.getElementById('pickspk').onchange = function(e){
   e.stopPropagation();
   try { localStorage.setItem('santa.spk', e.target.value); } catch(err) {}
-  sinkAll();
-  statusEl.textContent = 'Santa speaks through the speaker now';
+  lockSpeaker().then(function(){ statusEl.textContent = 'Santa speaks through ' + spkName() + ' now'; });
 };
 
 document.getElementById('pickcam').onchange = function(e){
@@ -429,10 +474,11 @@ async function primeAudio(){
     s2.getTracks().forEach(function(t){ t.stop(); });
   } catch(e) {}
   await listDevices();
-  sinkAll();
+  await lockSpeaker();
 }
 
 if (navigator.mediaDevices && navigator.mediaDevices.addEventListener) {
+  navigator.mediaDevices.addEventListener('devicechange', function(){ lockSpeaker().catch(function(){}); });
   navigator.mediaDevices.addEventListener('devicechange', function(){ listDevices(); });
 }
 startCamera();
@@ -569,13 +615,14 @@ async function ask(text, withPhoto){
     statusEl.textContent = data.saw ? 'Santa can see you' : '';
     awaitingAnswer = false;
     try { if (beatEl && !beatEl.paused) beatEl.pause(); } catch(e) {}
-    if (data.audio_b64) {
-      startTalking();
-      await playB64(data.audio_b64);
-      stopTalking();
-    } else if (data.audio_url) {
+    /* the same element the recorded answers use, so there is only ever one output path */
+    if (data.audio_url) {
       startTalking();
       await play(data.audio_url);
+      stopTalking();
+    } else if (data.audio_b64) {
+      startTalking();
+      await playB64(data.audio_b64);
       stopTalking();
     } else {
       statusEl.textContent = data.reply;
@@ -752,16 +799,18 @@ function playB64(b64){
       const src = c.createBufferSource();
       src.buffer = buf;
       src.connect(c.destination);
-      if (typeof c.setSinkId === 'function' && savedSpk()) c.setSinkId(savedSpk()).catch(function(){});
       src.onended = function(){ resolve(); };
-      src.start(0);
+      if (typeof c.setSinkId === 'function') {
+        c.setSinkId(spkLive || '').then(function(){ try { src.start(0); } catch(e){} }).catch(function(){ try { src.start(0); } catch(e){} });
+      } else {
+        src.start(0);
+      }
     }).catch(function(){ resolve(); });
   });
 }
 
 function play(src){
   return new Promise(function(resolve){
-    try { sink(voice, savedSpk()); } catch(e) {}
     voice.pause();
     voice.src = src;
     voice.currentTime = 0;
@@ -846,7 +895,6 @@ function sayBeat(){
   try {
     const src = nextBeat();
     beatEl = beatPool[src] || new Audio(src);
-    try { sink(beatEl, savedSpk()); } catch(e) {}
     try { beatEl.pause(); } catch(e) {}
     beatEl.currentTime = 0;
     startTalking();
