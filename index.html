@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v41 turn</div>
+<div id="ver">v42 turn</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -455,7 +455,7 @@ async function followStep(){
       for (let y = 0; y < 18; y++) {
         for (let x = 0; x < 32; x++) {
           const q = y * 32 + x;
-          const df = Math.abs(lum[q] - followPrev[q]);
+          const df = lum[q] - followPrev[q];
           if (df > 14) { const w = df - 14; sx += x * w; sy += y * w; tot += w; }
         }
       }
@@ -465,7 +465,7 @@ async function followStep(){
         const cx = sx / tot, cy = sy / tot;
         const dx = (cx - 16) / 16, dy = (cy - 9) / 9;
         const now = Date.now();
-        if (!busy && now - panAt > 700 && (Math.abs(dx) > 0.34 || Math.abs(dy) > 0.40)) {
+        if (!busy && now - panAt > 700 && (Math.abs(dx) > 0.22 || Math.abs(dy) > 0.30)) {
           panAt = now;
           const sp = (ptzCaps.pan.max - ptzCaps.pan.min) * 0.04;
           const stp = (ptzCaps.tilt.max - ptzCaps.tilt.min) * 0.04;
