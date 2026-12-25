@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v21 singing</div>
+<div id="ver">v22 quick</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -506,7 +506,8 @@ async function ask(text, withPhoto){
   talk.classList.add('busy');
   paint();
   cancelBeat();
-  beatTimer = setTimeout(sayBeat, 900);
+  awaitingAnswer = true; beatCount = 0;
+  beatTimer = setTimeout(sayBeat, 220);
   clearTimeout(busyGuard);
   busyGuard = setTimeout(function(){
     if (!busy) return;
@@ -540,6 +541,8 @@ async function ask(text, withPhoto){
     history.push({ role: "assistant", content: data.reply });
     if (history.length > 10) history = history.slice(-10);
     statusEl.textContent = data.saw ? 'Santa can see you' : '';
+    awaitingAnswer = false;
+    try { if (beatEl && !beatEl.paused) beatEl.pause(); } catch(e) {}
     if (data.audio_b64) {
       startTalking();
       await playB64(data.audio_b64);
@@ -749,7 +752,7 @@ function play(src){
    silent, so he gives one short natural reaction in his own voice straight away. if the
    answer ever came back quickly the reaction is simply cancelled and never plays. */
 const BEATS = ["audio/beat1.mp3","audio/beat2.mp3","audio/beat3.mp3","audio/beat4.mp3","audio/beat5.mp3"];
-let beatDeck = [], beatEl = null, beatTimer = null;
+let beatDeck = [], beatEl = null, beatTimer = null, beatCount = 0, awaitingAnswer = false;
 function nextBeat(){
   if (!beatDeck.length) {
     beatDeck = BEATS.slice();
@@ -761,19 +764,30 @@ function nextBeat(){
   return beatDeck.pop();
 }
 function sayBeat(){
+  if (!awaitingAnswer) return;
   try {
     if (!beatEl) { beatEl = new Audio(); beatEl.preload = 'auto'; }
     beatEl.pause();
     beatEl.src = nextBeat();
     beatEl.currentTime = 0;
     startTalking();
-    beatEl.onended = function(){ stopTalking(); };
+    beatEl.onended = function(){
+      stopTalking();
+      /* still waiting on the real answer: stay in his voice instead of going silent */
+      if (awaitingAnswer && busy && beatCount < 3) {
+        beatCount++;
+        beatTimer = setTimeout(sayBeat, 340);
+      }
+    };
     beatEl.onerror = function(){ stopTalking(); };
     const p = beatEl.play();
     if (p && p.catch) p.catch(function(){ stopTalking(); });
   } catch(e) { try { stopTalking(); } catch(e2) {} }
 }
-function cancelBeat(){ clearTimeout(beatTimer); beatTimer = null; }
+function cancelBeat(){
+  clearTimeout(beatTimer); beatTimer = null; beatCount = 0; awaitingAnswer = false;
+  try { if (beatEl && !beatEl.paused) beatEl.pause(); } catch(e) {}
+}
 
 
 /* ---------- he is present, not a machine waiting for input ----------
