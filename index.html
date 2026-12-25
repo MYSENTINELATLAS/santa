@@ -714,18 +714,22 @@ async function initHands(){
     const vision = await import('https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs');
     const files = await vision.FilesetResolver.forVisionTasks(
       'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm');
-    const hands = await vision.HandLandmarker.createFromOptions(files, {
-      baseOptions: {
-        modelAssetPath: 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task',
-        delegate: 'GPU'
-      },
-      runningMode: 'VIDEO',
-      numHands: 1,
-      minHandDetectionConfidence: 0.5,
-      minHandPresenceConfidence: 0.5,
-      minTrackingConfidence: 0.5
-    });
+    const model = 'https://storage.googleapis.com/mediapipe-models/hand_landmarker/hand_landmarker/float16/1/hand_landmarker.task';
+    const opts = function(dev){
+      return {
+        baseOptions: { modelAssetPath: model, delegate: dev },
+        runningMode: 'VIDEO',
+        numHands: 1,
+        minHandDetectionConfidence: 0.5,
+        minHandPresenceConfidence: 0.5,
+        minTrackingConfidence: 0.5
+      };
+    };
+    let hands = null;
+    try { hands = await vision.HandLandmarker.createFromOptions(files, opts('GPU')); }
+    catch(e) { hands = await vision.HandLandmarker.createFromOptions(files, opts('CPU')); }
     touchOn = true;
+    document.body.dataset.touch = 'on';
     let last = 0;
     function watch(ts){
       requestAnimationFrame(watch);
@@ -755,6 +759,7 @@ async function initHands(){
     requestAnimationFrame(watch);
   } catch(e) {
     touchOn = false;
+    document.body.dataset.touch = 'off';
   }
 }
 setTimeout(function(){ initHands(); }, 2500);
