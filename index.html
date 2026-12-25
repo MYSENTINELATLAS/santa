@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v29 locked</div>
+<div id="ver">v30 one path</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -679,12 +679,9 @@ async function runCheck(){
   mark(l0, true, 'hands-free build v5. his ears open on their own, and he can see a hand.');
 
   const l0b = line('his voice starts with no tap');
-  try {
-    const c = audioCtx();
-    mark(l0b, c && c.state === 'running', c && c.state === 'running'
-      ? 'audio is unlocked, he will speak without anyone touching the screen'
-      : 'audio is locked. reload the page once.');
-  } catch(e) { mark(l0b, false, 'audio is locked. reload the page once.'); }
+  mark(l0b, window.__played === true, window.__played
+    ? 'his voice has already played on this page with no tap'
+    : 'nothing has played yet. move the mouse once and it unlocks.');
 
   const l1 = line('chimney clip');
   const dEnt = isFinite(entrance.duration) ? entrance.duration : 0;
@@ -747,10 +744,7 @@ async function runCheck(){
       await playB64(lastCheckAudio.slice(4));
       mark(l6, true, 'he is saying hello right now through ' + spkName);
     } else {
-      const v3 = new Audio(CANNED_HO);
-      v3.volume = 1;
-      sink(v3, spk);
-      await v3.play();
+      await play(CANNED_HO);
       mark(l6, true, 'ho ho ho playing through ' + spkName + '. if you did not hear it, pick the speaker in the dropdown.');
     }
   } catch(e) {
@@ -786,31 +780,25 @@ function audioCtx(){
 }
 
 function playB64(b64){
-  return new Promise(function(resolve){
-    const c = audioCtx();
-    if (!c) return resolve();
-    let bytes;
-    try {
-      const bin = atob(b64);
-      bytes = new Uint8Array(bin.length);
-      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-    } catch(e) { return resolve(); }
-    c.decodeAudioData(bytes.buffer).then(function(buf){
-      const src = c.createBufferSource();
-      src.buffer = buf;
-      src.connect(c.destination);
-      src.onended = function(){ resolve(); };
-      if (typeof c.setSinkId === 'function') {
-        c.setSinkId(spkLive || '').then(function(){ try { src.start(0); } catch(e){} }).catch(function(){ try { src.start(0); } catch(e){} });
-      } else {
-        src.start(0);
-      }
-    }).catch(function(){ resolve(); });
+  let url = null;
+  try {
+    const bin = atob(b64);
+    const bytes = new Uint8Array(bin.length);
+    for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+    url = URL.createObjectURL(new Blob([bytes], { type: 'audio/mpeg' }));
+  } catch(e) { return Promise.resolve(); }
+  /* THE SAME ELEMENT EVERY OTHER SOUND USES. An AudioContext carries its own output
+     device and Chrome can refuse to move it, which was one more way for his voice to
+     land on the laptop while the recorded answers landed on the speaker. There is now
+     exactly one way sound leaves this page: the voice element, on one sink. */
+  return play(url).then(function(){
+    setTimeout(function(){ try { URL.revokeObjectURL(url); } catch(e) {} }, 5000);
   });
 }
 
 function play(src){
   return new Promise(function(resolve){
+    window.__played = true;
     voice.pause();
     voice.src = src;
     voice.currentTime = 0;
