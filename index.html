@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v13 steady</div>
+<div id="ver">v14 checked</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -232,7 +232,11 @@ function gestureBurst(){
       talkVid.classList.add('on');
       const p = talkVid.play();
       if (p && p.catch) p.catch(function(){});
-      setTimeout(function(){ if (!talking && !busy) talkVid.classList.remove('on'); }, 2100);
+      setTimeout(function(){
+        if (talking || busy) return;
+        talkVid.classList.remove('on');
+        setTimeout(function(){ if (!talking && !busy) { try { talkVid.pause(); } catch(e) {} } }, 400);
+      }, 2100);
     }
     gestureBurst();
   }, 8000 + Math.random()*8000);
@@ -756,6 +760,7 @@ function paint(){
   talk.classList.toggle('live', listening);
   talk.textContent = earsWanted ? (listening ? '\u25cf Santa can hear you' : '\u25cf Ears on') : '\ud83d\udd07 Ears off';
   if (micBlocked) return say('mic blocked', 'bad');
+  if (!camOn) return say('no camera', 'bad');
   if (!earsWanted) return say('ears off', '');
   if (busy) return say(talking ? 'talking' : 'thinking', 'hot');
   if (listening) return say('ears open', 'on');
