@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v30 one path</div>
+<div id="ver">v31 light</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -109,6 +109,7 @@
     <span class="micname" id="pickmic" title="the microphone Chrome will use">microphone</span>
     <button class="small" id="restart">chimney again</button>
     <button class="small" id="check">check the setup</button>
+    <button class="small" id="panic" title="stop everything right now">stop</button>
   </div>
 </div>
 <div id="panel">
@@ -292,7 +293,7 @@ function savedCam(){ try { return localStorage.getItem('santa.cam') || ''; } cat
 async function startCamera(){
   if (stream) { stream.getTracks().forEach(function(t){ t.stop(); }); stream = null; }
   const id = savedCam();
-  const want = { width: { ideal: 960 }, height: { ideal: 540 } };
+  const want = { width: { ideal: 640 }, height: { ideal: 360 }, frameRate: { ideal: 15, max: 20 } };
   /* no facingMode here: on a laptop that means the built in webcam, which points at
      whoever is at the keyboard instead of at the boys across the room */
   if (id) want.deviceId = { exact: id };
@@ -557,6 +558,7 @@ let sungToday = [];
 
 async function ask(text, withPhoto){
   if (busy) return;
+  if (!askBudget()) return;
   busy = true;
   lastSpoke = Date.now();
   talk.classList.add('busy');
@@ -966,8 +968,8 @@ function greetOnce(){
 }
 setInterval(function(){
   if (!greeted || busy || talking || !earsWanted || !camOn) return;
-  if (Date.now() - lastSpoke < 24000) return;
-  if (nudges >= 6) return;
+  if (Date.now() - lastSpoke < 35000) return;
+  if (nudges >= 4) return;
   nudges++;
   lastSpoke = Date.now();
   ask("", true);
@@ -1001,6 +1003,7 @@ if (SR) {
     const txt = (r[0].transcript || '').trim();
     if (txt) heard.textContent = '\u201c' + txt + '\u201d';
     if (r.isFinal && txt) {
+      earGood();
       stopListening();
       ask(txt, true);
     }
@@ -1008,7 +1011,7 @@ if (SR) {
   /* Chrome shuts the mic after a pause or a network blip. reopen it by itself. */
   rec.onend = function(){
     listening = false; paint();
-    if (earsWanted && !busy) earsOn(280);
+    if (earsWanted && !busy) earsOn(2200);
   };
   rec.onerror = function(e){
     listening = false; paint();
@@ -1017,8 +1020,9 @@ if (SR) {
       micBlocked = true;
       paint();
       statusEl.textContent = 'Chrome is blocking the mic. click the icon in the address bar and allow it, then reload.';
-    } else if (earsWanted && !busy) {
-      earsOn(e.error === 'no-speech' || e.error === 'aborted' ? 300 : 800);
+    } else {
+      earFail();
+      if (earsWanted && !busy) earsOn(e.error === 'no-speech' || e.error === 'aborted' ? 2200 : 4000);
     }
   };
   talk.onclick = function(e){
@@ -1038,18 +1042,70 @@ if (SR) {
   talk.onclick = function(e){ e.stopPropagation(); statusEl.textContent = 'this browser has no mic, use Chrome'; };
 }
 
+/* ---------- THE EAR LOOP IS RATE LIMITED, AND THAT IS THE CRASH FIX ----------
+   Chrome fires onend after every pause, every silence and every network blip, and this
+   page reopened the microphone immediately each time. When the speech service is slow or
+   unavailable, start() succeeds and onend fires again a fraction of a second later, so the
+   page was opening a fresh speech connection two or three times a second and never
+   stopping. That is what was hammering the Alienware. Every reopen now goes through a
+   governor: no more than one start every 2 seconds, at most 20 in a minute, and after 10
+   failures in a row he stops trying for a minute and says so on screen. */
+let earLast = 0, earStarts = [], earFails = 0, earRestUntil = 0;
+function earBudget(){
+  const now = Date.now();
+  if (now < earRestUntil) return false;
+  if (now - earLast < 2000) return false;
+  earStarts = earStarts.filter(function(t){ return now - t < 60000; });
+  if (earStarts.length >= 20) {
+    earRestUntil = now + 45000;
+    statusEl.textContent = 'Santa is resting his ears for a moment.';
+    return false;
+  }
+  return true;
+}
+function earMark(){
+  earLast = Date.now();
+  earStarts.push(earLast);
+}
+function earFail(){
+  earFails++;
+  if (earFails >= 10) {
+    earFails = 0;
+    earRestUntil = Date.now() + 60000;
+    statusEl.textContent = 'Santa is resting his ears for a moment.';
+  }
+}
+function earGood(){ earFails = 0; }
+
+/* one question at a time, and never more than six a minute, so a stuck loop cannot
+   pile up requests or audio */
+let askTimes = [];
+function askBudget(){
+  const now = Date.now();
+  askTimes = askTimes.filter(function(t){ return now - t < 60000; });
+  if (askTimes.length >= 6) return false;
+  askTimes.push(now);
+  return true;
+}
+
 function earsOn(delay){
   if (!rec || !earsWanted) return;
   clearTimeout(earsTimer);
   earsTimer = setTimeout(function(){
     if (!rec || !earsWanted || busy || listening) return;
     startListening();
-  }, delay || 250);
+  }, Math.max(delay || 2200, 2000));
 }
 function startListening(){
   if (!rec || busy || !earsWanted || listening) return;
-  try { rec.start(); listening = true; statusEl.textContent = 'Santa can hear you. just talk.'; paint(); }
-  catch(err) { listening = false; earsOn(600); paint(); }
+  if (!earBudget()) { earsOn(2500); return; }
+  earMark();
+  try {
+    rec.start(); listening = true;
+    statusEl.textContent = 'Santa can hear you. just talk.'; paint();
+  } catch(err) {
+    listening = false; earFail(); earsOn(3000); paint();
+  }
 }
 function stopListening(){ try { rec.stop(); } catch(err){} listening = false; paint(); }
 const stateEl = document.getElementById('state');
@@ -1204,7 +1260,7 @@ async function initLeap(){
     document.body.dataset.leap = 'off';
   }
 }
-initLeap();
+/* the leap cannot connect from an https page, so it is not attempted at all */
 
 /* hand tracking stays off. it runs a vision model on every camera frame for the whole
    session, which is the heaviest load on the page and the likeliest thing to take the tab
@@ -1231,17 +1287,47 @@ document.addEventListener('pointermove', wake, { passive: true });
 document.addEventListener('mousemove', wake, { passive: true });
 document.addEventListener('touchstart', wake, { passive: true });
 
-/* ten minutes is a long time in a browser. these two keep him alive without a reload. */
-setInterval(function(){
-  if (busy || listening || !earsWanted || micBlocked) return;
-  if (!rec) return;
-  earsOn(150);
-}, 20000);
+/* one start source only. the old 20 second keepalive was a second thing opening the
+   microphone and it is gone; onend already reopens it through the governor. */
 window.addEventListener('error', function(){ try { paint(); } catch(e){} });
 window.addEventListener('unhandledrejection', function(e){
   try { e.preventDefault(); } catch(err){}
   try { paint(); } catch(err){}
 });
+/* ---------- one button that stops everything ----------
+   if the machine starts struggling he needs a way out that is not the task manager. */
+function panic(){
+  earsWanted = false;
+  try { stopListening(); } catch(e) {}
+  try { entrance.pause(); } catch(e) {}
+  try { loopVid.pause(); } catch(e) {}
+  try { talkVid.pause(); } catch(e) {}
+  try { voice.pause(); } catch(e) {}
+  try { cancelBeat(); } catch(e) {}
+  busy = false; talking = false;
+  try { stopTalking(); } catch(e) {}
+  if (stream) { try { stream.getTracks().forEach(function(t){ t.stop(); }); } catch(e) {} }
+  statusEl.textContent = 'Santa is stopped. reload the page to start him again.';
+  try { paint(); } catch(e) {}
+}
+document.getElementById('panic').onclick = function(e){ e.stopPropagation(); panic(); };
+document.addEventListener('keydown', function(e){ if (e.key === 'Escape') panic(); });
+
+/* he is not being watched, so stop paying for it: the mic closes and the clips pause.
+   coming back to the window puts him back exactly as he was. */
+document.addEventListener('visibilitychange', function(){
+  if (document.hidden) {
+    earsWanted = false;
+    try { stopListening(); } catch(e) {}
+    try { loopVid.pause(); } catch(e) {}
+    try { talkVid.pause(); } catch(e) {}
+  } else if (!micBlocked) {
+    earsWanted = true;
+    try { if (loopVid.style.display !== 'none' && !busy) loopVid.play().catch(function(){}); } catch(e) {}
+    earsOn(2500);
+  }
+});
+
 wake();
 </script>
 </body>
