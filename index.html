@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v38 follow</div>
+<div id="ver">v39 follow</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -1551,6 +1551,26 @@ setInterval(function(){
     })
     .catch(function(){});
 }, 45000);
+
+/* ---------- the corner names the speaker AND the camera ----------
+   a wrong lens or a wrong speaker is invisible otherwise, and invisible is how a whole
+   session gets spent on the wrong device. */
+let shownOut = '';
+setInterval(function(){
+  try {
+    let spk = 'Windows default';
+    try { if (voice.sinkId && voice.sinkId !== 'default') spk = spkName(); } catch(e) {}
+    const tr = stream && stream.getVideoTracks && stream.getVideoTracks()[0];
+    let camNm = 'no camera';
+    if (tr) {
+      camNm = (tr.label || 'camera').replace(/\s+/g, ' ').trim();
+      const st = tr.getSettings ? tr.getSettings() : {};
+      if (st.width) camNm += ' ' + st.width + 'x' + st.height;
+    }
+    const line = pageVer + ' | out: ' + spk + ' | cam: ' + camNm;
+    if (line !== shownOut) { shownOut = line; const v = document.getElementById('ver'); if (v) v.textContent = line; }
+  } catch(e) {}
+}, 3000);
 
 wake();
 </script>
