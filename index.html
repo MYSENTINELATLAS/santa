@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v20 all songs</div>
+<div id="ver">v21 singing</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -454,10 +454,12 @@ function frame(){
    the words come from the recording, so they are always the right words. */
 const SONGS = [
   { file: 'audio/songs/jingle-bells.mp3',            name: 'Jingle Bells',                  keys: ['jingle bell'] },
+  { file: 'audio/songs/rudolph.mp3',                 name: 'Rudolph the Red-Nosed Reindeer',keys: ['rudolph'] },
   { file: 'audio/songs/frosty.mp3',                  name: 'Frosty the Snowman',            keys: ['frosty'] },
   { file: 'audio/songs/we-wish.mp3',                 name: 'We Wish You a Merry Christmas', keys: ['we wish you'] },
   { file: 'audio/songs/deck-the-halls.mp3',          name: 'Deck the Halls',                keys: ['deck the hall', 'fa la la'] },
   { file: 'audio/songs/santa-coming.mp3',            name: 'Santa Claus Is Coming to Town', keys: ['coming to town'] },
+  { file: 'audio/songs/here-comes-santa-claus.mp3',  name: 'Here Comes Santa Claus',        keys: ['here comes santa'] },
   { file: 'audio/songs/silent-night.mp3',            name: 'Silent Night',                  keys: ['silent night'] },
   { file: 'audio/songs/joy-to-the-world.mp3',        name: 'Joy to the World',              keys: ['joy to the world'] },
   { file: 'audio/songs/o-come-all-ye-faithful.mp3',  name: 'O Come All Ye Faithful',        keys: ['come all ye', 'faithful'] },
@@ -468,9 +470,12 @@ const SONGS = [
   { file: 'audio/songs/twelve-days.mp3',             name: 'The Twelve Days of Christmas',  keys: ['twelve days', '12 days', 'partridge'] },
   { file: 'audio/songs/jolly-old-saint-nicholas.mp3',name: 'Jolly Old Saint Nicholas',      keys: ['saint nicholas', 'st nicholas', 'jolly old'] },
   { file: 'audio/songs/up-on-the-housetop.mp3',      name: 'Up on the Housetop',            keys: ['housetop', 'house top'] },
-  { file: 'audio/songs/here-comes-santa-claus.mp3',  name: 'Here Comes Santa Claus',        keys: ['here comes santa'] },
   { file: 'audio/songs/winter-wonderland.mp3',       name: 'Winter Wonderland',             keys: ['winter wonderland'] },
   { file: 'audio/songs/let-it-snow.mp3',             name: 'Let It Snow',                   keys: ['let it snow'] },
+  { file: 'audio/songs/white-christmas.mp3',         name: 'White Christmas',               keys: ['white christmas'] },
+  { file: 'audio/songs/holly-jolly.mp3',             name: 'A Holly Jolly Christmas',       keys: ['holly jolly'] },
+  { file: 'audio/songs/feliz-navidad.mp3',           name: 'Feliz Navidad',                 keys: ['feliz navidad', 'feliz'] },
+  { file: 'audio/songs/rockin-around.mp3',           name: 'Rockin Around the Christmas Tree', keys: ['rockin around', 'rocking around'] },
   { file: 'audio/songs/little-drummer-boy.mp3',      name: 'Little Drummer Boy',            keys: ['drummer boy', 'rum pum'] },
   { file: 'audio/songs/silver-bells.mp3',            name: 'Silver Bells',                  keys: ['silver bell'] },
   { file: 'audio/songs/o-holy-night.mp3',            name: 'O Holy Night',                  keys: ['holy night'] },
