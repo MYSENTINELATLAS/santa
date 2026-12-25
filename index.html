@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v24 instant</div>
+<div id="ver">v25 instant</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -780,6 +780,9 @@ function bankNorm(t){
 function findBank(t){
   const n = bankNorm(t);
   if (!n || n.length < 4) return null;
+  /* only short, plain questions. a long or unusual sentence deserves the live brain,
+     even if a keyword happens to be inside it. */
+  if (n.trim().split(' ').length > 8) return null;
   /* a name being introduced, or a request for a song, must go to the live brain */
   if (/\bthis is\b|\bmeet\b|\bher name\b|\bhis name\b/.test(n)) return null;
   let best = null, bestLen = 0;
