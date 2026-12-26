@@ -95,7 +95,7 @@
 <video id="cam" autoplay muted playsinline></video>
 <div id="heard"></div>
 <div id="diag" style="position:fixed;left:0;right:0;top:0;padding:8px 14px;background:#3a0b0b;color:#ffd7d7;font:600 12px/1.4 -apple-system,sans-serif;display:none;z-index:9;white-space:pre-wrap"></div>
-<div id="ver">v45 ru ka</div>
+<div id="ver">v46 loop fix</div>
 <div id="state"><b></b><span>starting</span></div>
 <div id="fliptoast"></div>
 <div id="bottom">
@@ -770,12 +770,15 @@ const LANGS = {
   ]}
 };
 let curLang = 'en';
+let lastSaid = '', lastSaidAt = 0, lastHeard = '', lastHeardAt = 0, lastBankId = '';
 function detectLang(t){
   const s = (t || '').toLowerCase();
   if (/[\u10a0-\u10ff]/.test(s)) return 'ka';
   if (/[\u0400-\u04ff]/.test(s)) return 'ru';
   if (/speak (russian|in russian)|in russian|по русски|по-русски/.test(s)) return 'ru';
   if (/speak georgian|in georgian|ქართულად/.test(s)) return 'ka';
+  /* plain latin letters: back to English, so he never stays stuck in another language */
+  if (/[a-z]{2}/.test(s)) return 'en';
   return null;
 }
 function langLine(lang, t){
@@ -844,8 +847,16 @@ async function ask(text, withPhoto){
       history.push({ role: "assistant", content: known.text });
       if (history.length > 10) history = history.slice(-10);
       statusEl.textContent = 'Santa can see you';
-      const clip = bankAudio[known.id];
-      const src = clip ? clip.src : ('audio/answers/' + known.id + '.mp3');
+      lastSaid = known.text; lastSaidAt = Date.now();
+      let useId = known.id;
+      /* never the same recorded line twice in a row, or it sounds like a broken record */
+      if (useId === lastBankId) {
+        const alt = BANK.filter(function(x){ return x.id !== lastBankId; });
+        useId = alt.length ? alt[Math.floor(Math.random() * alt.length)].id : useId;
+      }
+      lastBankId = useId;
+      const clip = bankAudio[useId];
+      const src = clip ? clip.src : AV('audio/answers/' + useId + '.mp3');
       startTalking();
       await play(src);
       stopTalking();
@@ -1278,7 +1289,7 @@ async function sayHello(){
   try { stopTalking(); } catch(e) {}
   busy = false;
   talk.classList.remove('busy');
-  paint(); earsOn(300);
+  paint(); earsOn(800);
   lastSpoke = Date.now();
 }
 
@@ -1351,11 +1362,20 @@ if (SR) {
     const r = e.results[e.results.length - 1];
     const txt = (r[0].transcript || '').trim();
     if (txt) heard.textContent = '\u201c' + txt + '\u201d';
-    if (r.isFinal && txt) {
-      earGood();
-      stopListening();
-      ask(txt, true);
+    if (!r.isFinal || !txt) return;
+    /* he must not answer his own voice. if what was heard is inside what he just said,
+       or it is the same sentence again within four seconds, it is the loop, not the child. */
+    const nowMs = Date.now();
+    const norm = txt.toLowerCase().replace(/[^a-z\u0400-\u04ff\u10a0-\u10ff ]/g, '').trim();
+    if (lastSaid && nowMs - lastSaidAt < 5000) {
+      const said = lastSaid.toLowerCase().replace(/[^a-z\u0400-\u04ff\u10a0-\u10ff ]/g, ' ');
+      if (norm.length > 2 && said.indexOf(norm) >= 0) { return; }
     }
+    if (norm === lastHeard && nowMs - lastHeardAt < 4000) { return; }
+    lastHeard = norm; lastHeardAt = nowMs;
+    earGood();
+    stopListening();
+    ask(txt, true);
   };
   /* Chrome shuts the mic after a pause or a network blip. reopen it by itself. */
   rec.onend = function(){
